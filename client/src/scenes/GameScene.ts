@@ -16,6 +16,7 @@ import type { CommandSender } from "../networking/CommandSender.js";
 import type { StateReceiver } from "../networking/StateReceiver.js";
 import { GAME_CONFIG } from "../config.js";
 import { ClientFogOfWar } from "../rendering/FogRenderer.js";
+import { Interpolator } from "../networking/Interpolation.js";
 
 interface SceneData {
   socket: Socket;
@@ -51,6 +52,7 @@ export class GameScene extends Phaser.Scene {
 
   // Selection
   selectedUnitIds: number[] = [];
+  selectedBuildingId: number | null = null;
   private selectionBox: Phaser.GameObjects.Rectangle | null = null;
   private selectionStart: { x: number; y: number } | null = null;
 
@@ -63,7 +65,13 @@ export class GameScene extends Phaser.Scene {
   private wasd!: Record<string, Phaser.Input.Keyboard.Key>;
 
   // Fog of war
-  private fog!: ClientFogOfWar;
+  fog!: ClientFogOfWar;
+
+  // Interpolation
+  private interpolator = new Interpolator();
+
+  // Ctrl-Groups (Ctrl+1..9 to assign, 1..9 to recall)
+  controlGroups = new Map<number, number[]>();
 
   constructor() {
     super({ key: "GameScene" });
@@ -111,6 +119,7 @@ export class GameScene extends Phaser.Scene {
     // Place initial entities
     for (const unit of state.units) {
       this.createUnitVisual(unit);
+      this.interpolator.setImmediate(unit.id, unit.x, unit.y);
     }
     for (const building of state.buildings) {
       this.createBuildingVisual(building);
@@ -128,10 +137,23 @@ export class GameScene extends Phaser.Scene {
     this.setupInput();
 
     // Server event callbacks
-    this.receiver.onUnitSpawned = (unit) => this.createUnitVisual(unit);
-    this.receiver.onUnitDied = (id) => this.removeUnitVisual(id);
+    this.receiver.onUnitSpawned = (unit) => {
+      this.createUnitVisual(unit);
+      this.interpolator.setImmediate(unit.id, unit.x, unit.y);
+    };
+    this.receiver.onUnitDied = (id) => {
+      this.removeUnitVisual(id);
+      this.interpolator.remove(id);
+    };
     this.receiver.onBuildingPlaced = (b) => this.createBuildingVisual(b);
     this.receiver.onBuildingDestroyed = (id) => this.removeBuildingVisual(id);
+    this.receiver.onStateDelta = (changes) => {
+      for (const change of changes) {
+        if (change.entity === "unit" && change.changes.x !== undefined && change.changes.y !== undefined) {
+          this.interpolator.updateTarget(change.id, change.changes.x, change.changes.y);
+        }
+      }
+    };
     this.receiver.onGameOver = (winnerId) => {
       const won = winnerId === this.receiver.playerId;
       this.scene.launch("HUDScene", { gameOver: true, won });
@@ -158,12 +180,18 @@ export class GameScene extends Phaser.Scene {
 
     const ts = GAME_CONFIG.TILE_SIZE;
 
-    // Sync unit positions and health bars
+    // Sync unit positions and health bars (using interpolation)
     for (const [id, data] of this.receiver.units) {
       const visual = this.unitVisuals.get(id);
       if (visual) {
-        visual.container.x = data.x * ts;
-        visual.container.y = data.y * ts;
+        const pos = this.interpolator.getPosition(id);
+        if (pos) {
+          visual.container.x = pos.x * ts;
+          visual.container.y = pos.y * ts;
+        } else {
+          visual.container.x = data.x * ts;
+          visual.container.y = data.y * ts;
+        }
         // Update health bar
         const hpRatio = data.hp / data.maxHp;
         visual.hpFill.width = 28 * hpRatio;
@@ -461,12 +489,28 @@ export class GameScene extends Phaser.Scene {
 
         // Select units in box
         this.selectedUnitIds = [];
+        this.selectedBuildingId = null;
         for (const [id, data] of this.receiver.units) {
           if (data.ownerId !== this.receiver.playerId) continue;
           const px = data.x * ts;
           const py = data.y * ts;
           if (px >= x1 && px <= x2 && py >= y1 && py <= y2) {
             this.selectedUnitIds.push(id);
+          }
+        }
+
+        // If no units selected, check for building click (single click)
+        if (this.selectedUnitIds.length === 0 && Math.abs(x2 - x1) < 16 && Math.abs(y2 - y1) < 16) {
+          const clickX = (x1 + x2) / 2;
+          const clickY = (y1 + y2) / 2;
+          for (const [id, data] of this.receiver.buildings) {
+            if (data.ownerId !== this.receiver.playerId) continue;
+            const bx = data.x * ts;
+            const by = data.y * ts;
+            if (Math.abs(bx - clickX) < ts && Math.abs(by - clickY) < ts) {
+              this.selectedBuildingId = id;
+              break;
+            }
           }
         }
 
@@ -501,6 +545,59 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on("keydown-ESC", () => {
       this.cancelBuildMode();
     });
+
+    // Ctrl-Groups: Ctrl+1..9 to assign, 1..9 to recall
+    // Double-tap a group number to center camera on group
+    let lastGroupKey = -1;
+    let lastGroupTime = 0;
+    for (let n = 0; n <= 9; n++) {
+      const keyName = n === 0 ? "ZERO" : ["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE"][n - 1];
+      this.input.keyboard?.on(`keydown-${keyName}`, (event: KeyboardEvent) => {
+        // In build mode, 1-7 route to HUD train hotkeys — skip ctrl-group
+        if (this.buildMode) return;
+
+        if (event.ctrlKey || event.metaKey) {
+          // Assign current selection to group
+          if (this.selectedUnitIds.length > 0) {
+            this.controlGroups.set(n, [...this.selectedUnitIds]);
+          }
+          event.preventDefault();
+        } else {
+          // Recall group
+          const group = this.controlGroups.get(n);
+          if (group && group.length > 0) {
+            // Filter out dead units
+            const alive = group.filter((id) => this.receiver.units.has(id));
+            this.controlGroups.set(n, alive);
+            if (alive.length > 0) {
+              this.selectedUnitIds = [...alive];
+
+              // Double-tap detection: center camera on group
+              const now = performance.now();
+              if (lastGroupKey === n && now - lastGroupTime < 350) {
+                // Center on average position of group
+                let sumX = 0;
+                let sumY = 0;
+                let count = 0;
+                for (const id of alive) {
+                  const data = this.receiver.units.get(id);
+                  if (data) {
+                    sumX += data.x * ts;
+                    sumY += data.y * ts;
+                    count++;
+                  }
+                }
+                if (count > 0) {
+                  this.cameras.main.centerOn(sumX / count, sumY / count);
+                }
+              }
+              lastGroupKey = n;
+              lastGroupTime = now;
+            }
+          }
+        }
+      });
+    }
 
     // Disable context menu
     this.input.mouse?.disableContextMenu();

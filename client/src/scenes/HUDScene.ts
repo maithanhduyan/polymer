@@ -7,6 +7,7 @@ import { BALANCE, BuildingType, UnitType } from "@polymer/shared";
 import type { StateReceiver } from "../networking/StateReceiver.js";
 import type { CommandSender } from "../networking/CommandSender.js";
 import type { GameScene } from "./GameScene.js";
+import { Minimap } from "../rendering/Minimap.js";
 
 interface HUDData {
   receiver?: StateReceiver;
@@ -112,6 +113,15 @@ export class HUDScene extends Phaser.Scene {
   // Build mode label
   private buildModeLabel!: Phaser.GameObjects.Text;
 
+  // Minimap
+  private minimap?: Minimap;
+
+  // HQ Upgrade panel
+  private upgradePanel!: Phaser.GameObjects.Container;
+  private upgradeTierText!: Phaser.GameObjects.Text;
+  private upgradeCostText!: Phaser.GameObjects.Text;
+  private upgradeBtn!: Phaser.GameObjects.Text;
+
   constructor() {
     super({ key: "HUDScene" });
   }
@@ -159,8 +169,23 @@ export class HUDScene extends Phaser.Scene {
       .setDepth(1000)
       .setVisible(false);
 
+    // ── HQ Upgrade panel ──
+    this.createUpgradePanel(w, h);
+
     // ── Hotkeys ──
     this.setupHotkeys();
+
+    // ── Minimap (top-right) ──
+    if (this.gameScene) {
+      const gameCam = this.gameScene.cameras.main;
+      this.minimap = new Minimap(this, w - 172, 46, gameCam);
+      if (this.gameScene.fog) {
+        this.minimap.setFog(this.gameScene.fog);
+      }
+      if (this.receiver?.mapSeed) {
+        this.minimap.refreshTerrain(this.receiver.mapSeed);
+      }
+    }
 
     // Handle resize
     this.scale.on("resize", (size: Phaser.Structs.Size) => {
@@ -207,9 +232,20 @@ export class HUDScene extends Phaser.Scene {
     // Update selection info
     if (this.gameScene) {
       const sel = this.gameScene.selectedUnitIds;
+      const selBuilding = this.gameScene.selectedBuildingId;
       if (sel.length > 0) {
         this.selectionPanel.setVisible(true);
         this.selectionText.setText(`Selected: ${sel.length} unit${sel.length > 1 ? "s" : ""}`);
+      } else if (selBuilding !== null) {
+        const b = this.receiver?.buildings.get(selBuilding);
+        if (b) {
+          this.selectionPanel.setVisible(true);
+          const typeLabel = b.type.replace(/_/g, " ").toUpperCase();
+          const tierStr = b.tier ? ` T${b.tier}` : "";
+          this.selectionText.setText(`${typeLabel}${tierStr} HP:${b.hp}/${b.maxHp}`);
+        } else {
+          this.selectionPanel.setVisible(false);
+        }
       } else {
         this.selectionPanel.setVisible(false);
       }
@@ -224,6 +260,19 @@ export class HUDScene extends Phaser.Scene {
         this.buildModeLabel.setVisible(false);
       }
     }
+
+    // Update minimap
+    if (this.minimap && this.receiver) {
+      this.minimap.update(
+        this.receiver.playerId,
+        this.receiver.units,
+        this.receiver.buildings,
+        this.receiver.players,
+      );
+    }
+
+    // Update HQ upgrade panel
+    this.updateUpgradePanel();
   }
 
   // ══════════════════════════════════════════════════════════
@@ -419,7 +468,7 @@ export class HUDScene extends Phaser.Scene {
     const icon = this.add.image(14, 14, def.type).setOrigin(0.5).setScale(1.2);
     btn.add(icon);
 
-    const label = this.add.text(34, 1, `[${def.hotkey}] ${def.label}`, {
+    const label = this.add.text(34, 1, `[⇧${def.hotkey}] ${def.label}`, {
       fontSize: "10px",
       fontFamily: "monospace",
       color: "#cccccc",
@@ -448,7 +497,7 @@ export class HUDScene extends Phaser.Scene {
       label.setColor("#ffffff");
       const stats = BALANCE.UNITS[def.type.toUpperCase() as keyof typeof BALANCE.UNITS];
       this.showTooltip(
-        `${def.label} (${def.from === "barracks" ? "Barracks" : "Vehicle Factory"})\nHP: ${stats.hp}  DPS: ${stats.dps}  Speed: ${stats.speed}\nCost: ${def.costSoft} Soft${def.costHard > 0 ? `, ${def.costHard} Hard` : ""}\nHotkey: ${def.hotkey}`,
+        `${def.label} (${def.from === "barracks" ? "Barracks" : "Vehicle Factory"})\nHP: ${stats.hp}  DPS: ${stats.dps}  Speed: ${stats.speed}\nCost: ${def.costSoft} Soft${def.costHard > 0 ? `, ${def.costHard} Hard` : ""}\nHotkey: Shift+${def.hotkey}`,
       );
     });
 
@@ -564,10 +613,12 @@ export class HUDScene extends Phaser.Scene {
         this.onBuildClick(def);
       });
     }
-    // Train hotkeys
+    // Train hotkeys (Shift+1..7 to avoid conflict with ctrl-groups)
     for (const def of UNITS) {
-      this.input.keyboard?.on(`keydown-${def.hotkey}`, () => {
-        this.onTrainClick(def);
+      this.input.keyboard?.on(`keydown-${def.hotkey}`, (event: KeyboardEvent) => {
+        if (event.shiftKey) {
+          this.onTrainClick(def);
+        }
       });
     }
   }
@@ -581,6 +632,120 @@ export class HUDScene extends Phaser.Scene {
     this.trainPanel?.setPosition(w - 188, h - 298);
     this.selectionPanel?.setPosition(w / 2 - 100, h - 45);
     this.buildModeLabel?.setPosition(w / 2, 60);
+    this.minimap?.setPosition(w - 172, 46);
+    this.upgradePanel?.setPosition(w / 2 - 120, h - 90);
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // HQ Upgrade Panel
+  // ══════════════════════════════════════════════════════════
+
+  private createUpgradePanel(w: number, h: number): void {
+    this.upgradePanel = this.add.container(w / 2 - 120, h - 90);
+    this.upgradePanel.setScrollFactor(0).setDepth(1000).setVisible(false);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x0a0a0a, 0.9);
+    bg.fillRect(0, 0, 240, 80);
+    bg.lineStyle(1, 0xffaa00, 0.5);
+    bg.strokeRect(0, 0, 240, 80);
+    this.upgradePanel.add(bg);
+
+    this.upgradeTierText = this.add
+      .text(120, 10, "HQ Tier 1 / 3", {
+        fontSize: "13px",
+        fontFamily: "monospace",
+        color: "#ffaa00",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5, 0);
+    this.upgradePanel.add(this.upgradeTierText);
+
+    this.upgradeCostText = this.add
+      .text(120, 30, "", {
+        fontSize: "11px",
+        fontFamily: "monospace",
+        color: "#888888",
+      })
+      .setOrigin(0.5, 0);
+    this.upgradePanel.add(this.upgradeCostText);
+
+    this.upgradeBtn = this.add
+      .text(120, 55, "[ UPGRADE HQ ]", {
+        fontSize: "14px",
+        fontFamily: "monospace",
+        color: "#ffaa00",
+        backgroundColor: "#1a1a0a",
+        padding: { x: 12, y: 4 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    this.upgradePanel.add(this.upgradeBtn);
+
+    this.upgradeBtn.on("pointerover", () => this.upgradeBtn.setColor("#ffdd44"));
+    this.upgradeBtn.on("pointerout", () => this.upgradeBtn.setColor("#ffaa00"));
+    this.upgradeBtn.on("pointerdown", () => this.onUpgradeHQ());
+  }
+
+  private updateUpgradePanel(): void {
+    if (!this.gameScene || !this.receiver) {
+      this.upgradePanel.setVisible(false);
+      return;
+    }
+
+    const buildingId = this.gameScene.selectedBuildingId;
+    if (buildingId === null) {
+      this.upgradePanel.setVisible(false);
+      return;
+    }
+
+    const building = this.receiver.buildings.get(buildingId);
+    if (!building || building.type !== BuildingType.HQ || building.ownerId !== this.receiver.playerId) {
+      this.upgradePanel.setVisible(false);
+      return;
+    }
+
+    const tier = building.tier ?? 1;
+    this.upgradeTierText.setText(`🏰 HQ Tier ${tier} / 3`);
+
+    if (tier >= 3) {
+      this.upgradeCostText.setText("Max tier reached");
+      this.upgradeBtn.setVisible(false);
+    } else {
+      const nextTier = tier + 1;
+      const softCost = BALANCE.HQ_UPGRADE_COST_SOFT[nextTier - 1];
+      const hardCost = BALANCE.HQ_UPGRADE_COST_HARD[nextTier - 1];
+      this.upgradeCostText.setText(
+        `Upgrade to T${nextTier}: ${softCost}🟡${hardCost > 0 ? ` ${hardCost}🔴` : ""}  HP: ${BALANCE.HQ_HP[nextTier - 1]}`,
+      );
+      this.upgradeBtn.setVisible(true);
+      const canAfford =
+        this.receiver.softPlastic >= softCost &&
+        this.receiver.hardPlastic >= hardCost;
+      this.upgradeBtn.setAlpha(canAfford ? 1 : 0.4);
+    }
+
+    this.upgradePanel.setVisible(true);
+  }
+
+  private onUpgradeHQ(): void {
+    if (!this.sender || !this.receiver || !this.gameScene) return;
+
+    const buildingId = this.gameScene.selectedBuildingId;
+    if (buildingId === null) return;
+
+    const building = this.receiver.buildings.get(buildingId);
+    if (!building || building.type !== BuildingType.HQ) return;
+
+    const tier = building.tier ?? 1;
+    if (tier >= 3) return;
+
+    const nextTier = tier + 1;
+    const softCost = BALANCE.HQ_UPGRADE_COST_SOFT[nextTier - 1];
+    const hardCost = BALANCE.HQ_UPGRADE_COST_HARD[nextTier - 1];
+    if (this.receiver.softPlastic < softCost || this.receiver.hardPlastic < hardCost) return;
+
+    this.sender.upgradeBuilding(buildingId, "tier");
   }
 
   // ══════════════════════════════════════════════════════════

@@ -24,6 +24,7 @@ import { tickResourceSystem } from "../systems/ResourceSystem.js";
 import { tickBuildingSystem, placeBuilding } from "../systems/BuildingSystem.js";
 import { tickTrainingSystem, queueTraining } from "../systems/TrainingSystem.js";
 import { sendMessage, broadcastMessage } from "../networking/StateSyncer.js";
+import { tickCollectionSystem } from "../systems/CollectionSystem.js";
 import type { SocketData } from "../networking/MessageHandler.js";
 
 const PLAYER_COLORS = [0xff0000, 0x0000ff, 0x00ff00, 0xffff00, 0xff00ff, 0x00ffff, 0xff8800, 0x8800ff];
@@ -219,6 +220,43 @@ export class Room {
         }
         break;
 
+      case ClientMessageType.UPGRADE:
+        if (this.gameState) {
+          const building = this.gameState.buildings.get(msg.buildingId);
+          if (building && building.ownerId === playerId && building.type === BuildingType.HQ) {
+            const currentTier = building.tier ?? 1;
+            const nextTier = currentTier + 1;
+            if (nextTier <= 3) {
+              const softCost = BALANCE.HQ_UPGRADE_COST_SOFT[nextTier - 1];
+              const hardCost = BALANCE.HQ_UPGRADE_COST_HARD[nextTier - 1];
+              if (player.spend(softCost, hardCost)) {
+                building.tier = nextTier;
+                const newMaxHp = BALANCE.HQ_HP[nextTier - 1];
+                const hpGain = newMaxHp - building.maxHp;
+                building.maxHp = newMaxHp;
+                building.hp = Math.min(building.hp + hpGain, building.maxHp);
+                // Broadcast the building update
+                this.broadcastAll({
+                  type: ServerMessageType.STATE_DELTA,
+                  tick: this.gameState.tick,
+                  changes: [
+                    {
+                      entity: "building",
+                      id: building.id,
+                      changes: {
+                        tier: building.tier,
+                        hp: building.hp,
+                        maxHp: building.maxHp,
+                      },
+                    },
+                  ],
+                });
+              }
+            }
+          }
+        }
+        break;
+
       default:
         break;
     }
@@ -264,6 +302,11 @@ export class Room {
 
     // 5. Resources
     tickResourceSystem(state, players);
+
+    // 5b. Worker collection (scavenger auto-gather)
+    if (this.gameMap) {
+      tickCollectionSystem(state, this.gameMap, players);
+    }
 
     // 6. Fog of War
     if (this.fogOfWar) {

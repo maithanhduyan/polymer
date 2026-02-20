@@ -6,6 +6,7 @@ import {
   ServerMessageType,
   type GameStateSnapshot,
   type ServerMessage,
+  type StateChange,
   type UnitData,
   type BuildingData,
   type PlayerData,
@@ -20,6 +21,7 @@ export class StateReceiver {
   players: PlayerData[] = [];
   softPlastic = 0;
   hardPlastic = 0;
+  mapSeed = 0;
   isGameStarted = false;
   isGameOver = false;
   winnerId = 0;
@@ -30,6 +32,7 @@ export class StateReceiver {
   onUnitDied?: (unitId: number) => void;
   onBuildingPlaced?: (building: BuildingData) => void;
   onBuildingDestroyed?: (buildingId: number) => void;
+  onStateDelta?: (changes: StateChange[]) => void;
   onGameOver?: (winnerId: number) => void;
   onRoomUpdate?: (players: { id: number; name: string; ready: boolean }[]) => void;
   onError?: (message: string) => void;
@@ -65,6 +68,7 @@ export class StateReceiver {
             if (building) Object.assign(building, change.changes);
           }
         }
+        this.onStateDelta?.(msg.changes);
         break;
 
       case ServerMessageType.UNIT_SPAWNED:
@@ -112,6 +116,7 @@ export class StateReceiver {
 
   private applySnapshot(state: GameStateSnapshot): void {
     this.players = state.players;
+    this.mapSeed = state.mapSeed;
     this.units.clear();
     for (const u of state.units) this.units.set(u.id, u);
     this.buildings.clear();
