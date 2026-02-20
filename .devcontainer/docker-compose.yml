@@ -1,0 +1,99 @@
+# ─── Polymer Wars — Dev Container Docker Compose ────────────────────
+# Full autonomous environment for AI agents building Polymer Wars
+# Services: dev container, PostgreSQL, Redis
+
+services:
+  # ─── Main dev container ──────────────────────────────────────────
+  polymer-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      # Mount workspace
+      - ..:/workspaces/polymer:cached
+      # Persist Bun cache between rebuilds
+      - bun-cache:/home/polymer/.bun/install/cache
+      # Docker-in-Docker: mount host Docker socket
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "3000:3000"   # Bun WebSocket game server
+      - "5173:5173"   # Vite dev server (Phaser client)
+      - "5174:5174"   # VitePress docs
+    environment:
+      # ── App config ──
+      - NODE_ENV=development
+      - BUN_ENV=development
+      # ── Database ──
+      - DATABASE_URL=postgresql://polymer:polymer_dev@postgres:5432/polymer_wars
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=polymer_wars
+      - POSTGRES_USER=polymer
+      - POSTGRES_PASSWORD=polymer_dev
+      # ── Redis ──
+      - REDIS_URL=redis://redis:6379
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      # ── Game server ──
+      - GAME_SERVER_PORT=3000
+      - GAME_TICK_RATE=20
+      - GAME_MAX_ROOMS=10
+      - GAME_MAX_PLAYERS_PER_ROOM=8
+      # ── Agent autonomy ──
+      - AGENT_MODE=autonomous
+      - CI=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Keep container running
+    command: sleep infinity
+    # Full privileges for agent autonomy
+    privileged: true
+    # No resource limits — agents need full power
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+        reservations:
+          memory: 2g
+
+  # ─── PostgreSQL (accounts, match history, ELO) ──────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    environment:
+      POSTGRES_DB: polymer_wars
+      POSTGRES_USER: polymer
+      POSTGRES_PASSWORD: polymer_dev
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U polymer -d polymer_wars"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ─── Redis (sessions, room discovery, pub/sub) ──────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  bun-cache:
+  pgdata:
+  redisdata:

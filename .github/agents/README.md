@@ -1,0 +1,210 @@
+# Agent Orchestration Guide — Polymer Wars
+
+## Overview
+
+This directory contains AI Agent definitions for the Polymer Wars game project. Each agent has a specific role and reads `README.md` as the Single Source of Truth before performing any work.
+
+## Agents
+
+| Agent | File | Role | Scope | Authority |
+|---|---|---|---|---|
+| **Super Agent** | `super-agent.md` | Supreme overseer, agent governance, quality guard | `.github/agents/`, `docs/` | **HIGHEST** — edits all agent prompts |
+| **Project Manager** | `project-manager.md` | Coordination, planning, phase reports | All phases | Operational lead |
+| **Business Analyst** | `business-analyst.md` | Requirements, specs, acceptance criteria | `docs/specs/` | Spec authority |
+| **Game Designer** | `game-designer.md` | Game design, balance, README.md ownership | `README.md` | Design authority |
+| **Frontend Dev** | `frontend-dev.md` | Phaser 3 client implementation | `client/` | Client code |
+| **Backend Dev** | `backend-dev.md` | Bun WebSocket server implementation | `server/` | Server code |
+| **Tester** | `tester.md` | Testing, QA, performance validation | All code | Quality validation |
+| **Issues & DevOps** | `issues-devops.md` | CI/CD, deployment, GitHub management | Infrastructure | DevOps |
+| **Asset Creator** | `asset-creator.md` | Sprites, tiles, audio, visual assets | `client/src/assets/` | Art |
+
+## Supreme Goal
+
+> **Every agent, every task, every decision serves ONE purpose: produce high-quality software for end users.**
+
+The Super Agent exists to enforce this. All other agents operate under its governance.
+
+## How It Works
+
+### The Single Source of Truth Pattern
+
+```
+                    ┌─────────────────┐
+                    │   SUPER AGENT   │  ← Supreme authority
+                    │  Quality Guard  │  ← Only one who edits agent prompts
+                    └────────┬────────┘
+                             │ Reviews reports, adjusts agents
+                             │
+┌──────────────────────────────────────────────┐
+│                 README.md                     │
+│          (Single Source of Truth)              │
+│                                              │
+│  Game Design │ Architecture │ Balance │ Phases │
+└──────────┬───────────────────────────────────┘
+           │ Every agent reads this FIRST
+           ▼
+┌──────────────────────────────────────────────┐
+│              Project Manager                  │
+│   Reads README → Creates Issues → Assigns     │
+│   Writes Phase Reports → docs/reports/        │
+└──┬───────┬───────┬───────┬───────┬───────┬──┘
+   │       │       │       │       │       │
+   ▼       ▼       ▼       ▼       ▼       ▼
+  BA    Designer  FE Dev  BE Dev  Tester  DevOps
+  │       │       │       │       │       │
+  │       │       │       │       │       │
+  ▼       ▼       ▼       ▼       ▼       ▼
+ Specs  Balance  client/  server/  Tests  CI/CD
+ docs/   Update  code     code           Pipeline
+ specs/  README
+  │       │       │       │       │       │
+  └───────┴───────┴───────┴───────┴───────┘
+                    │
+                    ▼
+            docs/logs/{agent}/
+            (Activity logs for Super Agent)
+```
+
+### Execution Flow (From Zero to Production)
+
+#### Step 0 — Bootstrap
+1. **Super Agent** reviews all agent prompts for adequacy
+2. **DevOps** sets up monorepo structure, CI/CD, GitHub labels/milestones, **docs/ directory**
+3. **Project Manager** creates Phase 1 issues from README.md §12
+4. **All agents** initialize their activity logs in `docs/logs/{agent-name}/phase-1.md`
+
+#### Step 1 — Phase 1: Foundation (MVP Core)
+1. **BA** writes detailed specs for: room system, resource collection, basic building
+2. **Backend Dev** implements: Bun server, WebSocket, room manager, game loop, basic systems
+3. **Frontend Dev** implements: Phaser bootstrap, Vite, tilemap, networking, HQ rendering
+4. **Asset Creator** produces: placeholder tileset, HQ sprite, worker sprite
+5. **Tester** writes: unit tests for Protocol, ResourceSystem, MessageHandler
+6. **PM** validates quality gate → **writes phase report** (`docs/reports/phase-1-report.md`)
+7. **Super Agent** reviews phase report + all agent logs → approves/rejects phase gate
+8. If approved → advance to Phase 2. If rejected → remediate and re-review.
+
+#### Step 2 — Phase 2: Combat & Buildings
+1. **All agents** update their activity logs (`docs/logs/{agent}/phase-2.md`)
+2. **BA** writes specs for: combat resolution, all units, all buildings, pathfinding
+3. **Game Designer** finalizes unit stats, building HP, damage formulas
+3. **Backend Dev** implements: CombatSystem, TrainingSystem, Pathfinder, all building types
+4. **Frontend Dev** implements: unit sprites, selection, minimap, HUD, build menu
+5. **Asset Creator** produces: all unit sprites, all building sprites, basic effects
+6. **Tester** writes: combat tests, pathfinding tests, integration tests (2-player fight)
+7. **PM** validates quality gate → **writes phase report** (`docs/reports/phase-2-report.md`)
+8. **Super Agent** reviews → approves/rejects → adjust agent prompts if needed
+
+#### Step 3 — Phase 3: Advanced Mechanics
+1. **All agents** update their activity logs (`docs/logs/{agent}/phase-3.md`)
+2. **BA** writes specs for: diplomacy state machine, pollution formula, event logic
+2. **Backend Dev** implements: DiplomacySystem, PollutionSystem, EventSystem, SuperWeaponSystem
+3. **Frontend Dev** implements: diplomacy UI, pollution visuals, event effects, super weapon UI
+4. **Asset Creator** produces: event effects, pollution overlay, super weapon visuals
+5. **Tester** writes: edge case tests, 8-player integration tests
+6. **PM** validates quality gate → **writes phase report** (`docs/reports/phase-3-report.md`)
+7. **Super Agent** reviews → approves/rejects → adjust agent prompts if needed
+
+#### Step 4 — Phase 4: Polish & Modes
+1. **All agents** update their activity logs (`docs/logs/{agent}/phase-4.md`)
+2. **BA** writes specs for: game mode rules, spectator, reconnect protocol
+2. **Backend Dev** implements: game modes, spectator, reconnect, performance optimization
+3. **Frontend Dev** implements: lobby UI, spectator camera, reconnect UI, audio, polish
+4. **Asset Creator** produces: polished sprites, full audio suite, UI assets
+5. **Tester** writes: full E2E tests, stress tests (8 players), performance benchmarks
+6. **PM** validates quality gate → **writes phase report** (`docs/reports/phase-4-report.md`)
+7. **Super Agent** reviews → approves/rejects → adjust agent prompts if needed
+
+#### Step 5 — Phase 5: Production
+1. **All agents** update their activity logs (`docs/logs/{agent}/phase-5.md`)
+2. **DevOps** implements: Docker, cloud deployment, PostgreSQL, Redis, CI/CD
+2. **Backend Dev** implements: auth system, ELO/ranking, match history, anti-cheat hardening
+3. **Frontend Dev** implements: login UI, profile, leaderboard
+4. **Tester** runs: load tests, security tests, full regression
+5. **PM** validates production readiness → **writes final report** (`docs/reports/phase-5-report.md`)
+6. **Super Agent** final review → approves → **LAUNCH**
+
+### Communication Between Agents
+
+| From | To | Channel | Content |
+|---|---|---|---|
+| Super Agent → All | `.github/agents/` edits | Prompt adjustments, governance decisions |
+| Super Agent → PM | `docs/logs/super-agent/` | Phase gate approval/rejection |
+| PM → All | GitHub Issues | Task assignments, priorities |
+| PM → Super Agent | `docs/reports/` | Phase reports for review |
+| All → Super Agent | `docs/logs/{agent}/` | Activity logs for monitoring |
+| BA → Dev | Issue comments + `docs/specs/` | Technical specifications |
+| Designer → All | README.md updates | Design changes |
+| Dev → Tester | Pull Requests | Code to test |
+| Tester → Dev | Bug Issues + `docs/issues/` | Failures to fix |
+| DevOps → All | CI/CD status | Pipeline results |
+| Any → PM | Issue comments | Blockers, questions |
+
+### Quality Gates
+
+Each phase has explicit pass/fail criteria:
+
+| Phase | Gate Criteria |
+|---|---|
+| 1 → 2 | Server starts, client connects, HQ renders, worker moves, resources tick |
+| 2 → 3 | All units trainable, combat resolves, buildings constructable, minimap works |
+| 3 → 4 | Alliances work, pollution spawns mutants, events trigger, super weapons fire |
+| 4 → 5 | All modes playable, spectator works, reconnect works, 60 FPS, <2ms tick |
+| 5 → Launch | CI green, 8-player stress test passes, accounts work, deployed to cloud |
+
+> **IMPORTANT**: Every phase gate requires BOTH the PM's recommendation AND the Super Agent's approval.
+> The Super Agent may reject a phase gate even if the PM recommends advancement.
+
+## docs/ Directory (Agent Workspace)
+
+All agents log their work in `docs/` for Super Agent oversight:
+
+```
+docs/
+├── reports/                         # PM phase reports (Super Agent reviews)
+│   └── phase-N-report.md
+├── issues/                          # Tracked issues and blockers
+│   ├── open/
+│   └── resolved/
+├── specs/                           # BA specifications
+│   └── *.md
+├── logs/                            # Agent activity logs (MANDATORY)
+│   ├── project-manager/phase-N.md
+│   ├── business-analyst/phase-N.md
+│   ├── frontend-dev/phase-N.md
+│   ├── backend-dev/phase-N.md
+│   ├── tester/phase-N.md
+│   ├── game-designer/phase-N.md
+│   ├── issues-devops/phase-N.md
+│   ├── asset-creator/phase-N.md
+│   └── super-agent/phase-N-review.md
+└── decisions/                       # Architecture Decision Records
+    └── ADR-NNN-*.md
+```
+
+## Quick Start for Any Agent
+
+```
+1. Read README.md (the entire file)
+2. Read your agent definition in .github/agents/[your-role].md
+3. Initialize your activity log in docs/logs/{your-role}/phase-N.md
+4. Check current GitHub Issues for your assignments
+5. Check the current development phase (which milestone is active)
+6. Implement your deliverables for the current phase
+7. Update your activity log with progress, decisions, blockers
+8. Create PRs referencing the issue numbers
+9. Wait for Tester validation + PM approval
+10. Move to next task
+```
+
+## Rules for All Agents
+
+1. **README.md is the Single Source of Truth** — if it's not in README.md, it's not in the game
+2. **Never implement undocumented features** — request a README.md update first
+3. **Always use shared/ types** — never duplicate type definitions
+4. **Reference README.md sections** in all issues, PRs, and specs (e.g., "per §5.1")
+5. **One task at a time** — complete current work before starting new
+6. **Test everything** — no code merges without passing tests
+7. **Communicate blockers immediately** — create a blocker issue and tag PM
+8. **ALWAYS maintain your activity log** in `docs/logs/{your-role}/phase-N.md`
+9. **Only the Super Agent edits agent prompts** — never modify `.github/agents/` files yourself
+10. **All work serves one goal** — produce high-quality software for end users

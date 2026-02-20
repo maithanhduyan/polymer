@@ -1,0 +1,135 @@
+{
+    "name": "Polymer Wars Dev (Ubuntu 24.04 + Bun + Phaser 3)",
+    // ── Docker Compose ─────────────────────────────────────────────
+    "dockerComposeFile": "docker-compose.yml",
+    "service": "polymer-dev",
+    "workspaceFolder": "/workspaces/polymer",
+    // ── VS Code extensions & settings ──────────────────────────────
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                // TypeScript & JavaScript
+                "dbaeumer.vscode-eslint",
+                "biomejs.biome",
+                "usernamehw.errorlens",
+                // Git & Collaboration
+                "eamodio.gitlens",
+                "mhutchie.git-graph",
+                // Docker
+                "ms-azuretools.vscode-docker",
+                // Database
+                "cweijan.vscode-postgresql-client2",
+                // Testing
+                "vitest.explorer",
+                // Markdown / Docs
+                "yzhang.markdown-all-in-one",
+                "DavidAnson.vscode-markdownlint",
+                // Utilities
+                "streetsidesoftware.code-spell-checker",
+                "EditorConfig.EditorConfig",
+                "PKief.material-icon-theme",
+                // AI / Copilot (agent autonomy)
+                "GitHub.copilot",
+                "GitHub.copilot-chat"
+            ],
+            "settings": {
+                // ── Editor ──
+                "editor.defaultFormatter": "biomejs.biome",
+                "editor.formatOnSave": true,
+                "editor.codeActionsOnSave": {
+                    "quickfix.biome": "explicit",
+                    "source.organizeImports.biome": "explicit"
+                },
+                "editor.tabSize": 2,
+                "editor.insertSpaces": true,
+                "editor.bracketPairColorization.enabled": true,
+                "editor.guides.bracketPairs": "active",
+                // ── TypeScript ──
+                "typescript.tsdk": "node_modules/typescript/lib",
+                "typescript.enablePromptUseWorkspaceTsdk": true,
+                "typescript.preferences.importModuleSpecifier": "relative",
+                "typescript.suggest.autoImports": true,
+                // ── Terminal ──
+                "terminal.integrated.defaultProfile.linux": "bash",
+                "terminal.integrated.scrollback": 10000,
+                // ── Files ──
+                "files.autoSave": "afterDelay",
+                "files.autoSaveDelay": 1000,
+                "files.eol": "\n",
+                "files.trimTrailingWhitespace": true,
+                "files.insertFinalNewline": true,
+                "files.exclude": {
+                    "**/node_modules": true,
+                    "**/.git": true,
+                    "**/dist": true,
+                    "**/.turbo": true
+                },
+                // ── Search ──
+                "search.exclude": {
+                    "**/node_modules": true,
+                    "**/dist": true,
+                    "**/bun.lockb": true
+                },
+                // ── Git (autonomous commits) ──
+                "git.autofetch": true,
+                "git.confirmSync": false,
+                "git.enableSmartCommit": true,
+                "git.postCommitCommand": "none",
+                // ── Agent autonomy settings ──
+                "security.workspace.trust.enabled": false,
+                "extensions.autoUpdate": true
+            }
+        }
+    },
+    // ── Features ───────────────────────────────────────────────────
+    "features": {
+        // Docker-in-Docker support
+        "ghcr.io/devcontainers/features/docker-in-docker:2": {
+            "moby": true,
+            "dockerDashComposeVersion": "v2"
+        },
+        // GitHub CLI for issue/PR automation
+        "ghcr.io/devcontainers/features/github-cli:1": {}
+    },
+    // ── Ports ──────────────────────────────────────────────────────
+    "forwardPorts": [
+        3000,
+        5173,
+        5174,
+        5432,
+        6379
+    ],
+    "portsAttributes": {
+        "3000": {
+            "label": "Game Server (Bun WS)",
+            "onAutoForward": "silent"
+        },
+        "5173": {
+            "label": "Vite Dev (Phaser Client)",
+            "onAutoForward": "openBrowser"
+        },
+        "5174": {
+            "label": "VitePress Docs",
+            "onAutoForward": "silent"
+        },
+        "5432": {
+            "label": "PostgreSQL",
+            "onAutoForward": "silent"
+        },
+        "6379": {
+            "label": "Redis",
+            "onAutoForward": "silent"
+        }
+    },
+    // ── Run as non-root user with full sudo ────────────────────────
+    "remoteUser": "polymer",
+    // ── Lifecycle commands ──────────────────────────────────────────
+    "postCreateCommand": {
+        "versions": "echo '=== Toolchain ===' && bun --version && tsc --version && git --version && docker --version && gh --version",
+        "install": "cd /workspaces/polymer && bun install",
+        "git-safe": "git config --global --add safe.directory /workspaces/polymer",
+        "dirs": "mkdir -p /workspaces/polymer/docs/logs /workspaces/polymer/docs/reports /workspaces/polymer/docs/issues/open /workspaces/polymer/docs/issues/resolved /workspaces/polymer/docs/specs /workspaces/polymer/docs/decisions"
+    },
+    // ── Keep compose services alive ────────────────────────────────
+    "shutdownAction": "stopCompose"
+}
