@@ -1,29 +1,32 @@
 {
-    "workbench.iconTheme": "material-icon-theme",
-    "editor.formatOnSave": false,
-    "editor.tabSize": 4,
-    "editor.bracketPairColorization.enabled": true,
-    "editor.guides.bracketPairs": "active",
-    "editor.rulers": [
-        80
-    ],
-    "files.encoding": "utf8",
-    "files.autoGuessEncoding": false,
-    "files.eol": "\n",
-    "files.trimFinalNewlines": true,
-    "files.trimTrailingWhitespace": true,
-    "files.insertFinalNewline": true,
-    "chat.agent.maxRequests": 500000,
-    "chat.tools.terminal.autoApprove": {
-        "bun": true,
-        "/^node scripts/format-quotes\\.mjs$/": {
-            "approve": true,
-            "matchCommandLine": true
-        },
-        "/^node gen-favicon\\.mjs$/": {
-            "approve": true,
-            "matchCommandLine": true
-        },
-        "docker build": true
+  "workbench.iconTheme": "material-icon-theme",
+  "editor.formatOnSave": false,
+  "editor.tabSize": 4,
+  "editor.bracketPairColorization.enabled": true,
+  "editor.guides.bracketPairs": "active",
+  "editor.rulers": [
+    80
+  ],
+  "files.encoding": "utf8",
+  "files.autoGuessEncoding": false,
+  "files.eol": "\n",
+  "files.trimFinalNewlines": true,
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+  "chat.agent.maxRequests": 500000,
+  "chat.tools.terminal.autoApprove": {
+    "bun": true,
+    "/^node scripts/format-quotes\\.mjs$/": {
+      "approve": true,
+      "matchCommandLine": true
     },
+    "/^node gen-favicon\\.mjs$/": {
+      "approve": true,
+      "matchCommandLine": true
+    },
+    "docker build": true,
+    "npx": true,
+    "npx tsc": true,
+    "continue": true
+  },
 }

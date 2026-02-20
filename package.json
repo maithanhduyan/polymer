@@ -1,0 +1,24 @@
+{
+  "name": "polymer-wars",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Polymer Wars — Post-apocalyptic 2D RTS multiplayer game",
+  "workspaces": ["shared", "server", "client"],
+  "scripts": {
+    "dev:client": "cd client && bun run dev",
+    "dev:server": "cd server && bun run dev",
+    "dev": "bun run dev:server & bun run dev:client",
+    "build:shared": "cd shared && bun run build",
+    "build:client": "cd client && bun run build",
+    "build:server": "cd server && bun run build",
+    "build": "bun run build:shared && bun run build:server && bun run build:client",
+    "check": "biome check .",
+    "check:fix": "biome check --write .",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.3",
+    "@types/bun": "^1.3.9",
+    "typescript": "^5.9.3"
+  }
+}

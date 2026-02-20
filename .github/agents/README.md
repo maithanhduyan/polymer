@@ -6,17 +6,20 @@ This directory contains AI Agent definitions for the Polymer Wars game project. 
 
 ## Agents
 
-| Agent | File | Role | Scope | Authority |
+All agents follow the VS Code Chat Agent format with YAML frontmatter (`name`, `tools`, `handoffs`).
+Use `@AgentName` in Copilot Chat to invoke them.
+
+| Agent | File | Chat Name | Role | Scope |
 |---|---|---|---|---|
-| **Super Agent** | `super-agent.md` | Supreme overseer, agent governance, quality guard | `.github/agents/`, `docs/` | **HIGHEST** — edits all agent prompts |
-| **Project Manager** | `project-manager.md` | Coordination, planning, phase reports | All phases | Operational lead |
-| **Business Analyst** | `business-analyst.md` | Requirements, specs, acceptance criteria | `docs/specs/` | Spec authority |
-| **Game Designer** | `game-designer.md` | Game design, balance, README.md ownership | `README.md` | Design authority |
-| **Frontend Dev** | `frontend-dev.md` | Phaser 3 client implementation | `client/` | Client code |
-| **Backend Dev** | `backend-dev.md` | Bun WebSocket server implementation | `server/` | Server code |
-| **Tester** | `tester.md` | Testing, QA, performance validation | All code | Quality validation |
-| **Issues & DevOps** | `issues-devops.md` | CI/CD, deployment, GitHub management | Infrastructure | DevOps |
-| **Asset Creator** | `asset-creator.md` | Sprites, tiles, audio, visual assets | `client/src/assets/` | Art |
+| **Super Agent** | `super-agent.md` | `@SuperAgent` | Supreme overseer, quality guard | `.github/agents/`, `docs/` |
+| **Project Manager** | `project-manager.md` | `@ProjectManager` | Coordination, planning, phase reports | All phases |
+| **Business Analyst** | `business-analyst.md` | `@BusinessAnalyst` | Requirements, specs, acceptance criteria | `docs/specs/` |
+| **Game Designer** | `game-designer.md` | `@GameDesigner` | Game design, balance, README.md ownership | `README.md` |
+| **Frontend Dev** | `frontend-dev.md` | `@FrontendDev` | Phaser 3 client implementation | `client/` |
+| **Backend Dev** | `backend-dev.md` | `@BackendDev` | Bun WebSocket server implementation | `server/` |
+| **Tester** | `tester.md` | `@Tester` | Testing, QA, performance validation | All code |
+| **Issues & DevOps** | `issues-devops.md` | `@DevOps` | CI/CD, deployment, Git management | Infrastructure |
+| **Asset Creator** | `asset-creator.md` | `@AssetCreator` | Sprites, tiles, audio, visual assets | `client/src/assets/` |
 
 ## Supreme Goal
 

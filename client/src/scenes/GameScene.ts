@@ -1,0 +1,508 @@
+// ═══════════════════════════════════════════════════════════════
+// Polymer Wars — Game Scene (main gameplay)
+// ═══════════════════════════════════════════════════════════════
+
+import Phaser from "phaser";
+import {
+  BALANCE,
+  TerrainType,
+  type BuildingData,
+  type BuildingType,
+  type GameStateSnapshot,
+  type UnitData,
+} from "@polymer/shared";
+import type { Socket } from "../networking/Socket.js";
+import type { CommandSender } from "../networking/CommandSender.js";
+import type { StateReceiver } from "../networking/StateReceiver.js";
+import { GAME_CONFIG } from "../config.js";
+import { ClientFogOfWar } from "../rendering/FogRenderer.js";
+
+interface SceneData {
+  socket: Socket;
+  sender: CommandSender;
+  receiver: StateReceiver;
+  initialState: GameStateSnapshot;
+}
+
+const TERRAIN_TEXTURES: Record<string, string> = {
+  [TerrainType.WASTELAND]: "tile_wasteland",
+  [TerrainType.TOXIC_POOL]: "tile_toxic_pool",
+  [TerrainType.RUBBLE]: "tile_rubble",
+  [TerrainType.ROAD]: "tile_road",
+  [TerrainType.GARBAGE_DUMP]: "tile_garbage_dump",
+};
+
+// ── Entity container with health bar ──
+interface EntityVisual {
+  container: Phaser.GameObjects.Container;
+  sprite: Phaser.GameObjects.Image;
+  hpBg: Phaser.GameObjects.Image;
+  hpFill: Phaser.GameObjects.Rectangle;
+  selectionRing?: Phaser.GameObjects.Image;
+}
+
+export class GameScene extends Phaser.Scene {
+  private sender!: CommandSender;
+  private receiver!: StateReceiver;
+
+  // Entity visuals
+  private unitVisuals = new Map<number, EntityVisual>();
+  private buildingVisuals = new Map<number, EntityVisual>();
+
+  // Selection
+  selectedUnitIds: number[] = [];
+  private selectionBox: Phaser.GameObjects.Rectangle | null = null;
+  private selectionStart: { x: number; y: number } | null = null;
+
+  // Build placement mode (set by HUDScene)
+  buildMode: BuildingType | null = null;
+  private buildGhost: Phaser.GameObjects.Image | null = null;
+
+  // Camera
+  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private wasd!: Record<string, Phaser.Input.Keyboard.Key>;
+
+  // Fog of war
+  private fog!: ClientFogOfWar;
+
+  constructor() {
+    super({ key: "GameScene" });
+  }
+
+  init(data: SceneData): void {
+    this.sender = data.sender;
+    this.receiver = data.receiver;
+  }
+
+  create(data: SceneData): void {
+    const state = data.initialState;
+    const tileSize = GAME_CONFIG.TILE_SIZE;
+    const mapPixels = BALANCE.MAP_SIZE * tileSize;
+
+    // Render tile map
+    this.renderMap(state.mapSeed);
+
+    // Fog of war
+    this.fog = new ClientFogOfWar(this);
+
+    // Set world bounds
+    this.cameras.main.setBounds(0, 0, mapPixels, mapPixels);
+    this.physics?.world?.setBounds(0, 0, mapPixels, mapPixels);
+
+    // Camera controls
+    this.cursors = this.input.keyboard!.createCursorKeys();
+    this.wasd = {
+      W: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      A: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      S: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      D: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+    };
+
+    // Zoom
+    this.input.on("wheel", (_p: unknown, _gx: unknown, _gy: unknown, _gz: unknown, deltaY: number) => {
+      const cam = this.cameras.main;
+      cam.zoom = Phaser.Math.Clamp(
+        cam.zoom + (deltaY > 0 ? -GAME_CONFIG.CAMERA_ZOOM_STEP : GAME_CONFIG.CAMERA_ZOOM_STEP),
+        GAME_CONFIG.CAMERA_ZOOM_MIN,
+        GAME_CONFIG.CAMERA_ZOOM_MAX,
+      );
+    });
+
+    // Place initial entities
+    for (const unit of state.units) {
+      this.createUnitVisual(unit);
+    }
+    for (const building of state.buildings) {
+      this.createBuildingVisual(building);
+    }
+
+    // Center camera on own HQ
+    const myHQ = state.buildings.find(
+      (b) => b.ownerId === this.receiver.playerId && b.type === "hq",
+    );
+    if (myHQ) {
+      this.cameras.main.centerOn(myHQ.x * tileSize, myHQ.y * tileSize);
+    }
+
+    // Selection & commands
+    this.setupInput();
+
+    // Server event callbacks
+    this.receiver.onUnitSpawned = (unit) => this.createUnitVisual(unit);
+    this.receiver.onUnitDied = (id) => this.removeUnitVisual(id);
+    this.receiver.onBuildingPlaced = (b) => this.createBuildingVisual(b);
+    this.receiver.onBuildingDestroyed = (id) => this.removeBuildingVisual(id);
+    this.receiver.onGameOver = (winnerId) => {
+      const won = winnerId === this.receiver.playerId;
+      this.scene.launch("HUDScene", { gameOver: true, won });
+    };
+
+    // Launch HUD
+    this.scene.launch("HUDScene", {
+      receiver: this.receiver,
+      sender: this.sender,
+      gameScene: this,
+    });
+
+    // Initial fog update
+    this.fog.update(this.receiver.playerId, this.receiver.units, this.receiver.buildings);
+  }
+
+  update(_time: number, _delta: number): void {
+    // Camera movement
+    const speed = GAME_CONFIG.CAMERA_SPEED;
+    if (this.cursors.left.isDown || this.wasd.A.isDown) this.cameras.main.scrollX -= speed;
+    if (this.cursors.right.isDown || this.wasd.D.isDown) this.cameras.main.scrollX += speed;
+    if (this.cursors.up.isDown || this.wasd.W.isDown) this.cameras.main.scrollY -= speed;
+    if (this.cursors.down.isDown || this.wasd.S.isDown) this.cameras.main.scrollY += speed;
+
+    const ts = GAME_CONFIG.TILE_SIZE;
+
+    // Sync unit positions and health bars
+    for (const [id, data] of this.receiver.units) {
+      const visual = this.unitVisuals.get(id);
+      if (visual) {
+        visual.container.x = data.x * ts;
+        visual.container.y = data.y * ts;
+        // Update health bar
+        const hpRatio = data.hp / data.maxHp;
+        visual.hpFill.width = 28 * hpRatio;
+        visual.hpFill.fillColor = hpRatio > 0.6 ? 0x00ff00 : hpRatio > 0.3 ? 0xffaa00 : 0xff0000;
+        // Show/hide based on fog
+        const tileX = Math.round(data.x);
+        const tileY = Math.round(data.y);
+        const visible = data.ownerId === this.receiver.playerId || this.fog.isVisible(tileX, tileY);
+        visual.container.setVisible(visible);
+      }
+    }
+
+    // Sync building health bars & fog visibility
+    for (const [id, data] of this.receiver.buildings) {
+      const visual = this.buildingVisuals.get(id);
+      if (visual) {
+        const hpRatio = data.hp / data.maxHp;
+        visual.hpFill.width = 28 * hpRatio;
+        visual.hpFill.fillColor = hpRatio > 0.6 ? 0x00ff00 : hpRatio > 0.3 ? 0xffaa00 : 0xff0000;
+        const tileX = Math.round(data.x);
+        const tileY = Math.round(data.y);
+        const visible = data.ownerId === this.receiver.playerId || this.fog.isExplored(tileX, tileY);
+        visual.container.setVisible(visible);
+      }
+    }
+
+    // Update selection rings
+    for (const [id, visual] of this.unitVisuals) {
+      if (visual.selectionRing) {
+        visual.selectionRing.setVisible(this.selectedUnitIds.includes(id));
+      }
+    }
+
+    // Update build ghost position
+    if (this.buildMode && this.buildGhost) {
+      const pointer = this.input.activePointer;
+      const worldX = pointer.worldX;
+      const worldY = pointer.worldY;
+      const snapX = Math.floor(worldX / ts) * ts + ts / 2;
+      const snapY = Math.floor(worldY / ts) * ts + ts / 2;
+      this.buildGhost.x = snapX;
+      this.buildGhost.y = snapY;
+    }
+
+    // Update fog of war (every 6 frames to save performance)
+    if (this.game.getFrame() % 6 === 0) {
+      this.fog.update(this.receiver.playerId, this.receiver.units, this.receiver.buildings);
+    }
+  }
+
+  // ── Build placement ──
+
+  enterBuildMode(buildingType: BuildingType): void {
+    this.cancelBuildMode();
+    this.buildMode = buildingType;
+    this.buildGhost = this.add
+      .image(0, 0, buildingType)
+      .setOrigin(0.5)
+      .setAlpha(0.5)
+      .setDepth(800)
+      .setTint(0x00ff00);
+  }
+
+  cancelBuildMode(): void {
+    this.buildMode = null;
+    if (this.buildGhost) {
+      this.buildGhost.destroy();
+      this.buildGhost = null;
+    }
+  }
+
+  // ── Map rendering ──
+
+  private renderMap(seed: number): void {
+    const ts = GAME_CONFIG.TILE_SIZE;
+    const size = BALANCE.MAP_SIZE;
+
+    // Simple seeded random matching the server
+    let s = seed;
+    const rand = () => {
+      s = (s * 1664525 + 1013904223) & 0xffffffff;
+      return (s >>> 0) / 0xffffffff;
+    };
+
+    const cx = Math.floor(size / 2);
+    const cy = Math.floor(size / 2);
+
+    // Pre-compute terrain grid (matches server Map.ts logic)
+    const terrain: TerrainType[][] = Array.from({ length: size }, () =>
+      Array(size).fill(TerrainType.WASTELAND),
+    );
+
+    // Center garbage dump
+    for (let y = cy - 8; y <= cy + 8; y++) {
+      for (let x = cx - 8; x <= cx + 8; x++) {
+        if (x >= 0 && x < size && y >= 0 && y < size) {
+          terrain[y][x] = TerrainType.GARBAGE_DUMP;
+        }
+      }
+    }
+
+    // Scatter toxic pools & rubble
+    for (let i = 0; i < Math.floor(size * size * 0.02); i++) {
+      const x = Math.floor(rand() * size);
+      const y = Math.floor(rand() * size);
+      const distToCenter = Math.abs(x - cx) + Math.abs(y - cy);
+      if (distToCenter < 12) continue;
+      if (rand() < 0.3) {
+        terrain[y][x] = TerrainType.TOXIC_POOL;
+      } else if (rand() < 0.5) {
+        terrain[y][x] = TerrainType.RUBBLE;
+      }
+    }
+
+    // Roads
+    for (let x = 0; x < size; x++) {
+      if (terrain[cy][x] === TerrainType.WASTELAND) terrain[cy][x] = TerrainType.ROAD;
+    }
+    for (let y = 0; y < size; y++) {
+      if (terrain[y][cx] === TerrainType.WASTELAND) terrain[y][cx] = TerrainType.ROAD;
+    }
+
+    // Render tile sprites
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const tex = TERRAIN_TEXTURES[terrain[y][x]] || "tile_wasteland";
+        this.add.image(x * ts, y * ts, tex).setOrigin(0).setDepth(0);
+      }
+    }
+  }
+
+  // ── Entity visuals (sprite + health bar + selection ring) ──
+
+  private createUnitVisual(unit: UnitData): void {
+    const ts = GAME_CONFIG.TILE_SIZE;
+    const container = this.add.container(unit.x * ts, unit.y * ts);
+    container.setDepth(100);
+
+    const sprite = this.add.image(0, 0, unit.type).setOrigin(0.5);
+    const player = this.receiver.players.find((p) => p.id === unit.ownerId);
+    if (player) sprite.setTint(player.color);
+
+    // Health bar
+    const hpBg = this.add.image(0, -14, "hp_bar_bg").setOrigin(0.5).setScale(0.8);
+    const hpFill = this.add.rectangle(-11, -14, 28, 2, 0x00ff00).setOrigin(0, 0.5);
+
+    // Selection ring
+    const selRing = this.add
+      .image(0, 0, "selection_ring")
+      .setOrigin(0.5)
+      .setVisible(false)
+      .setAlpha(0.8);
+
+    container.add([selRing, sprite, hpBg, hpFill]);
+
+    this.unitVisuals.set(unit.id, {
+      container,
+      sprite,
+      hpBg,
+      hpFill,
+      selectionRing: selRing,
+    });
+  }
+
+  private removeUnitVisual(unitId: number): void {
+    const visual = this.unitVisuals.get(unitId);
+    if (visual) {
+      // Death flash effect
+      this.tweens.add({
+        targets: visual.container,
+        alpha: 0,
+        scaleX: 1.5,
+        scaleY: 1.5,
+        duration: 200,
+        onComplete: () => visual.container.destroy(true),
+      });
+      this.unitVisuals.delete(unitId);
+    }
+    this.selectedUnitIds = this.selectedUnitIds.filter((id) => id !== unitId);
+  }
+
+  private createBuildingVisual(building: BuildingData): void {
+    const ts = GAME_CONFIG.TILE_SIZE;
+    const container = this.add.container(building.x * ts, building.y * ts);
+    container.setDepth(50);
+
+    const sprite = this.add.image(0, 0, building.type).setOrigin(0.5);
+    const player = this.receiver.players.find((p) => p.id === building.ownerId);
+    if (player) sprite.setTint(player.color);
+
+    // Construction animation
+    if (building.isConstructing) {
+      sprite.setAlpha(0.5);
+      this.tweens.add({
+        targets: sprite,
+        alpha: 1,
+        duration: 2000,
+        ease: "Linear",
+      });
+    }
+
+    // Health bar
+    const hpBg = this.add.image(0, -20, "hp_bar_bg").setOrigin(0.5);
+    const hpFill = this.add.rectangle(-14, -20, 28, 2, 0x00ff00).setOrigin(0, 0.5);
+
+    container.add([sprite, hpBg, hpFill]);
+
+    this.buildingVisuals.set(building.id, {
+      container,
+      sprite,
+      hpBg,
+      hpFill,
+    });
+  }
+
+  private removeBuildingVisual(buildingId: number): void {
+    const visual = this.buildingVisuals.get(buildingId);
+    if (visual) {
+      // Explosion effect
+      this.tweens.add({
+        targets: visual.container,
+        alpha: 0,
+        scaleX: 2,
+        scaleY: 0.3,
+        duration: 400,
+        onComplete: () => visual.container.destroy(true),
+      });
+      this.buildingVisuals.delete(buildingId);
+    }
+  }
+
+  // ── Move / attack feedback ──
+
+  private showMoveIndicator(worldX: number, worldY: number): void {
+    const indicator = this.add
+      .image(worldX, worldY, "move_target")
+      .setOrigin(0.5)
+      .setAlpha(0.8)
+      .setDepth(200);
+
+    this.tweens.add({
+      targets: indicator,
+      alpha: 0,
+      scaleX: 2,
+      scaleY: 2,
+      duration: 600,
+      ease: "Cubic.easeOut",
+      onComplete: () => indicator.destroy(),
+    });
+  }
+
+  // ── Input setup ──
+
+  private setupInput(): void {
+    const ts = GAME_CONFIG.TILE_SIZE;
+
+    this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      // Build placement
+      if (pointer.leftButtonDown() && this.buildMode) {
+        const tileX = Math.floor(pointer.worldX / ts);
+        const tileY = Math.floor(pointer.worldY / ts);
+        this.sender.buildStructure(this.buildMode, tileX, tileY);
+        this.cancelBuildMode();
+        return;
+      }
+
+      // Right-click to move/attack
+      if (pointer.rightButtonDown()) {
+        // Cancel build mode on right click
+        if (this.buildMode) {
+          this.cancelBuildMode();
+          return;
+        }
+
+        if (this.selectedUnitIds.length > 0) {
+          const worldX = pointer.worldX / ts;
+          const worldY = pointer.worldY / ts;
+          this.sender.moveUnits(this.selectedUnitIds, worldX, worldY);
+          this.showMoveIndicator(pointer.worldX, pointer.worldY);
+        }
+      }
+
+      // Left click start selection box
+      if (pointer.leftButtonDown() && !this.buildMode) {
+        this.selectionStart = { x: pointer.worldX, y: pointer.worldY };
+      }
+    });
+
+    this.input.on("pointerup", (pointer: Phaser.Input.Pointer) => {
+      if (pointer.leftButtonReleased() && this.selectionStart) {
+        const x1 = Math.min(this.selectionStart.x, pointer.worldX);
+        const y1 = Math.min(this.selectionStart.y, pointer.worldY);
+        const x2 = Math.max(this.selectionStart.x, pointer.worldX);
+        const y2 = Math.max(this.selectionStart.y, pointer.worldY);
+
+        // Select units in box
+        this.selectedUnitIds = [];
+        for (const [id, data] of this.receiver.units) {
+          if (data.ownerId !== this.receiver.playerId) continue;
+          const px = data.x * ts;
+          const py = data.y * ts;
+          if (px >= x1 && px <= x2 && py >= y1 && py <= y2) {
+            this.selectedUnitIds.push(id);
+          }
+        }
+
+        this.selectionStart = null;
+        if (this.selectionBox) {
+          this.selectionBox.destroy();
+          this.selectionBox = null;
+        }
+      }
+    });
+
+    this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
+      if (this.selectionStart && pointer.isDown) {
+        if (this.selectionBox) this.selectionBox.destroy();
+        const w = pointer.worldX - this.selectionStart.x;
+        const h = pointer.worldY - this.selectionStart.y;
+        this.selectionBox = this.add
+          .rectangle(
+            this.selectionStart.x + w / 2,
+            this.selectionStart.y + h / 2,
+            Math.abs(w),
+            Math.abs(h),
+            GAME_CONFIG.SELECTION_COLOR,
+            GAME_CONFIG.SELECTION_ALPHA,
+          )
+          .setStrokeStyle(1, GAME_CONFIG.SELECTION_COLOR)
+          .setDepth(999);
+      }
+    });
+
+    // ESC to cancel build mode
+    this.input.keyboard?.on("keydown-ESC", () => {
+      this.cancelBuildMode();
+    });
+
+    // Disable context menu
+    this.input.mouse?.disableContextMenu();
+  }
+}
