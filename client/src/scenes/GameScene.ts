@@ -5,6 +5,7 @@
 import Phaser from "phaser";
 import {
   BALANCE,
+  SuperWeaponType,
   TerrainType,
   type BuildingData,
   type BuildingType,
@@ -59,6 +60,9 @@ export class GameScene extends Phaser.Scene {
   // Build placement mode (set by HUDScene)
   buildMode: BuildingType | null = null;
   private buildGhost: Phaser.GameObjects.Image | null = null;
+
+  // Super weapon targeting mode (set by HUDScene)
+  superWeaponMode: SuperWeaponType | null = null;
 
   // Camera
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -204,10 +208,13 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Sync building health bars & fog visibility
+    // Sync building health bars, tint & fog visibility
     for (const [id, data] of this.receiver.buildings) {
       const visual = this.buildingVisuals.get(id);
       if (visual) {
+        // Re-tint if owner changed (e.g., processor capture)
+        const owner = this.receiver.players.find((p) => p.id === data.ownerId);
+        if (owner) visual.sprite.setTint(owner.color);
         const hpRatio = data.hp / data.maxHp;
         visual.hpFill.width = 28 * hpRatio;
         visual.hpFill.fillColor = hpRatio > 0.6 ? 0x00ff00 : hpRatio > 0.3 ? 0xffaa00 : 0xff0000;
@@ -261,6 +268,16 @@ export class GameScene extends Phaser.Scene {
       this.buildGhost.destroy();
       this.buildGhost = null;
     }
+  }
+
+  enterSuperWeaponMode(weaponType: SuperWeaponType): void {
+    this.cancelBuildMode();
+    this.cancelSuperWeaponMode();
+    this.superWeaponMode = weaponType;
+  }
+
+  cancelSuperWeaponMode(): void {
+    this.superWeaponMode = null;
   }
 
   // ── Map rendering ──
@@ -443,6 +460,62 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private showAttackIndicator(worldX: number, worldY: number): void {
+    const indicator = this.add
+      .image(worldX, worldY, "selection_ring")
+      .setOrigin(0.5)
+      .setAlpha(0.9)
+      .setDepth(200)
+      .setTint(0xff0000);
+
+    this.tweens.add({
+      targets: indicator,
+      alpha: 0,
+      scaleX: 2.5,
+      scaleY: 2.5,
+      duration: 500,
+      ease: "Cubic.easeOut",
+      onComplete: () => indicator.destroy(),
+    });
+  }
+
+  /** Find an enemy unit or building at the given world pixel position. Returns entity id or null. */
+  private findEnemyAtPosition(worldX: number, worldY: number): number | null {
+    const ts = GAME_CONFIG.TILE_SIZE;
+    const clickRadius = ts * 0.75;
+
+    // Check enemy units first (higher priority)
+    for (const [id, data] of this.receiver.units) {
+      if (data.ownerId === this.receiver.playerId) continue;
+      const px = data.x * ts;
+      const py = data.y * ts;
+      if (Math.abs(px - worldX) < clickRadius && Math.abs(py - worldY) < clickRadius) {
+        // Only if visible through fog
+        const tileX = Math.round(data.x);
+        const tileY = Math.round(data.y);
+        if (this.fog.isVisible(tileX, tileY)) {
+          return id;
+        }
+      }
+    }
+
+    // Check enemy buildings
+    for (const [id, data] of this.receiver.buildings) {
+      if (data.ownerId === this.receiver.playerId) continue;
+      const bx = data.x * ts;
+      const by = data.y * ts;
+      if (Math.abs(bx - worldX) < ts && Math.abs(by - worldY) < ts) {
+        const tileX = Math.round(data.x);
+        const tileY = Math.round(data.y);
+        if (this.fog.isExplored(tileX, tileY)) {
+          return id;
+        }
+      }
+    }
+
+    return null;
+  }
+
   // ── Input setup ──
 
   private setupInput(): void {
@@ -458,19 +531,40 @@ export class GameScene extends Phaser.Scene {
         return;
       }
 
+      // Super weapon targeting
+      if (pointer.leftButtonDown() && this.superWeaponMode) {
+        const tileX = Math.floor(pointer.worldX / ts);
+        const tileY = Math.floor(pointer.worldY / ts);
+        this.sender.fireSuperWeapon(this.superWeaponMode, tileX, tileY);
+        this.cancelSuperWeaponMode();
+        return;
+      }
+
       // Right-click to move/attack
       if (pointer.rightButtonDown()) {
-        // Cancel build mode on right click
+        // Cancel build/super weapon mode on right click
         if (this.buildMode) {
           this.cancelBuildMode();
+          return;
+        }
+        if (this.superWeaponMode) {
+          this.cancelSuperWeaponMode();
           return;
         }
 
         if (this.selectedUnitIds.length > 0) {
           const worldX = pointer.worldX / ts;
           const worldY = pointer.worldY / ts;
-          this.sender.moveUnits(this.selectedUnitIds, worldX, worldY);
-          this.showMoveIndicator(pointer.worldX, pointer.worldY);
+
+          // Check if right-click is on an enemy unit or building → ATTACK
+          const enemyId = this.findEnemyAtPosition(pointer.worldX, pointer.worldY);
+          if (enemyId !== null) {
+            this.sender.attackTarget(this.selectedUnitIds, enemyId);
+            this.showAttackIndicator(pointer.worldX, pointer.worldY);
+          } else {
+            this.sender.moveUnits(this.selectedUnitIds, worldX, worldY);
+            this.showMoveIndicator(pointer.worldX, pointer.worldY);
+          }
         }
       }
 
@@ -541,9 +635,54 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
-    // ESC to cancel build mode
+    // ESC to cancel build/super weapon mode
     this.input.keyboard?.on("keydown-ESC", () => {
       this.cancelBuildMode();
+      this.cancelSuperWeaponMode();
+    });
+
+    // U hotkey: Tunnel selected units between player's bunker turrets
+    this.input.keyboard?.on("keydown-U", () => {
+      if (this.selectedUnitIds.length === 0) return;
+
+      // Find center of selected units
+      let sumX = 0, sumY = 0, count = 0;
+      for (const id of this.selectedUnitIds) {
+        const u = this.receiver.units.get(id);
+        if (u && u.ownerId === this.receiver.playerId) {
+          sumX += u.x; sumY += u.y; count++;
+        }
+      }
+      if (count === 0) return;
+      const cx = sumX / count;
+      const cy = sumY / count;
+
+      // Find all owned bunker turrets
+      const bunkers: { id: number; x: number; y: number }[] = [];
+      for (const b of this.receiver.buildings.values()) {
+        if (b.ownerId === this.receiver.playerId && b.type === "bunker_turret") {
+          bunkers.push({ id: b.id, x: b.x, y: b.y });
+        }
+      }
+      if (bunkers.length < 2) return;
+
+      // Find nearest bunker to selected units
+      bunkers.sort((a, b) => {
+        const da = (a.x - cx) ** 2 + (a.y - cy) ** 2;
+        const db = (b.x - cx) ** 2 + (b.y - cy) ** 2;
+        return da - db;
+      });
+      const fromBunker = bunkers[0];
+      const toBunker = bunkers[1]; // second nearest
+
+      this.sender.tunnelMove(
+        this.selectedUnitIds.filter(id => {
+          const u = this.receiver.units.get(id);
+          return u && u.ownerId === this.receiver.playerId;
+        }),
+        fromBunker.id,
+        toBunker.id,
+      );
     });
 
     // Ctrl-Groups: Ctrl+1..9 to assign, 1..9 to recall

@@ -2,8 +2,8 @@
 // Polymer Wars — Combat System
 // ═══════════════════════════════════════════════════════════════
 
-import { BALANCE, UnitType } from "@polymer/shared";
-import type { GameState } from "../game/GameState.js";
+import { BALANCE, BuildingType, UnitType } from "@polymer/shared";
+import type { GameState, ServerUnit } from "../game/GameState.js";
 import { distance } from "@polymer/shared";
 
 /** Get DPS for a unit type from balance constants */
@@ -22,10 +22,27 @@ export interface CombatEvent {
   id: number;
 }
 
-export function tickCombatSystem(state: GameState): CombatEvent[] {
+/** Suicide Bomber blast radius in tiles */
+const BOMBER_BLAST_RADIUS = 3;
+
+export function tickCombatSystem(
+  state: GameState,
+  alliedPairs?: Set<string>,
+): CombatEvent[] {
   const events: CombatEvent[] = [];
   const damagePerTick = 1 / BALANCE.TICK_RATE; // DPS → damage per tick
 
+  // Helper: check if two owners are allied
+  const areAllied = (a: number, b: number): boolean => {
+    if (!alliedPairs) return false;
+    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+    return alliedPairs.has(key);
+  };
+
+  // Track bombers that detonate this tick (process after main loop)
+  const detonatingBombers: ServerUnit[] = [];
+
+  // ── 1. Unit combat ──
   for (const unit of state.units.values()) {
     if (!unit.attackTargetId) continue;
 
@@ -37,8 +54,18 @@ export function tickCombatSystem(state: GameState): CombatEvent[] {
     // Check if target is a unit
     const targetUnit = state.units.get(unit.attackTargetId);
     if (targetUnit) {
+      // Skip allied targets
+      if (areAllied(unit.ownerId, targetUnit.ownerId)) {
+        unit.attackTargetId = undefined;
+        continue;
+      }
       const dist = distance(unit, targetUnit);
       if (dist <= range + 0.5) {
+        // Suicide Bomber: detonate instead of continuous DPS
+        if (unit.type === UnitType.SUICIDE_BOMBER) {
+          detonatingBombers.push(unit);
+          continue;
+        }
         targetUnit.hp -= dps * damagePerTick;
         if (targetUnit.hp <= 0) {
           events.push({ type: "unit_died", id: targetUnit.id });
@@ -51,13 +78,106 @@ export function tickCombatSystem(state: GameState): CombatEvent[] {
     // Check if target is a building
     const targetBuilding = state.buildings.get(unit.attackTargetId);
     if (targetBuilding) {
+      // Skip allied targets
+      if (areAllied(unit.ownerId, targetBuilding.ownerId)) {
+        unit.attackTargetId = undefined;
+        continue;
+      }
       const dist = distance(unit, targetBuilding);
       if (dist <= range + 0.5) {
+        if (unit.type === UnitType.SUICIDE_BOMBER) {
+          detonatingBombers.push(unit);
+          continue;
+        }
         targetBuilding.hp -= dps * damagePerTick;
         if (targetBuilding.hp <= 0) {
           events.push({ type: "building_destroyed", id: targetBuilding.id });
           state.removeBuilding(targetBuilding.id);
         }
+      }
+    }
+  }
+
+  // ── 2. Suicide Bomber detonations (AOE burst) ──
+  for (const bomber of detonatingBombers) {
+    const burstDamage = getUnitDps(UnitType.SUICIDE_BOMBER); // 80 burst damage
+
+    // Damage all enemy units in blast radius
+    for (const target of state.units.values()) {
+      if (target.id === bomber.id) continue;
+      if (target.ownerId === bomber.ownerId) continue;
+      if (areAllied(bomber.ownerId, target.ownerId)) continue;
+      const dist = distance(bomber, target);
+      if (dist <= BOMBER_BLAST_RADIUS) {
+        // Damage falls off with distance: full at center, half at edge
+        const falloff = 1 - (dist / BOMBER_BLAST_RADIUS) * 0.5;
+        target.hp -= burstDamage * falloff;
+        if (target.hp <= 0) {
+          events.push({ type: "unit_died", id: target.id });
+          state.removeUnit(target.id);
+        }
+      }
+    }
+
+    // Damage all enemy buildings in blast radius
+    for (const target of state.buildings.values()) {
+      if (target.ownerId === bomber.ownerId) continue;
+      if (areAllied(bomber.ownerId, target.ownerId)) continue;
+      const dist = distance(bomber, target);
+      if (dist <= BOMBER_BLAST_RADIUS) {
+        const falloff = 1 - (dist / BOMBER_BLAST_RADIUS) * 0.5;
+        target.hp -= burstDamage * falloff;
+        if (target.hp <= 0) {
+          events.push({ type: "building_destroyed", id: target.id });
+          state.removeBuilding(target.id);
+        }
+      }
+    }
+
+    // Bomber dies after detonation
+    events.push({ type: "unit_died", id: bomber.id });
+    state.removeUnit(bomber.id);
+  }
+
+  // ── 3. Turret auto-attack (buildings shoot nearest enemy) ──
+  for (const building of state.buildings.values()) {
+    if (building.isConstructing) continue;
+    // Disabled by EMP / Resource Freeze
+    if (building.disabledUntilTick && state.tick < building.disabledUntilTick) continue;
+
+    let turretDps: number;
+    let turretRange: number;
+
+    if (building.type === BuildingType.TOWER_TURRET) {
+      turretDps = BALANCE.TOWER_TURRET_DPS;
+      turretRange = BALANCE.TOWER_TURRET_RANGE;
+    } else if (building.type === BuildingType.BUNKER_TURRET) {
+      turretDps = BALANCE.BUNKER_TURRET_DPS;
+      turretRange = BALANCE.BUNKER_TURRET_RANGE;
+    } else {
+      continue;
+    }
+
+    // Find nearest enemy unit in range
+    let nearest: ServerUnit | null = null;
+    let nearestDist = turretRange + 0.5;
+
+    for (const unit of state.units.values()) {
+      if (unit.ownerId === building.ownerId) continue;
+      // Skip allied units
+      if (areAllied(building.ownerId, unit.ownerId)) continue;
+      const dist = distance(building, unit);
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearest = unit;
+      }
+    }
+
+    if (nearest) {
+      nearest.hp -= turretDps * damagePerTick;
+      if (nearest.hp <= 0) {
+        events.push({ type: "unit_died", id: nearest.id });
+        state.removeUnit(nearest.id);
       }
     }
   }

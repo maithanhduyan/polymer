@@ -23,6 +23,8 @@ export interface ServerUnit extends UnitData {
 export interface ServerBuilding extends BuildingData {
   trainingQueue?: { unitType: UnitType; ticksLeft: number }[];
   productionTick?: number; // tick counter for resource production
+  disabledUntilTick?: number; // EMP / Resource Freeze
+  tunnelTo?: number; // connected bunker turret ID
 }
 
 export class GameState {

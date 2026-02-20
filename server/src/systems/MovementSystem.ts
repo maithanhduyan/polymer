@@ -11,11 +11,30 @@ function getUnitSpeed(type: UnitType): number {
   return BALANCE.UNITS[key]?.speed ?? 2;
 }
 
-export function tickMovementSystem(state: GameState): void {
+export function tickMovementSystem(
+  state: GameState,
+  speedMultipliers?: Map<number, number>,
+  isBlocked?: (x: number, y: number) => boolean,
+): void {
   for (const unit of state.units.values()) {
     if (!unit.path || !unit.pathIndex || unit.pathIndex >= unit.path.length) continue;
 
-    const speed = getUnitSpeed(unit.type);
+    // Check if next waypoint is blocked (e.g., toxic storm)
+    const nextWaypoint = unit.path[unit.pathIndex];
+    if (isBlocked && isBlocked(Math.round(nextWaypoint.x), Math.round(nextWaypoint.y))) {
+      unit.path = undefined;
+      unit.pathIndex = undefined;
+      unit.targetX = undefined;
+      unit.targetY = undefined;
+      continue;
+    }
+
+    let speed = getUnitSpeed(unit.type);
+    // Apply pollution speed debuff
+    const multiplier = speedMultipliers?.get(unit.ownerId);
+    if (multiplier !== undefined) {
+      speed *= multiplier;
+    }
     const movePerTick = speed / BALANCE.TICK_RATE; // tiles per tick
     const target = unit.path[unit.pathIndex];
 

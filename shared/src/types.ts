@@ -21,6 +21,7 @@ export enum UnitType {
   PLASTIC_BULLDOZER = "plastic_bulldozer",
   HOT_PLASTIC_SPRAYER = "hot_plastic_sprayer",
   RECYCLER_DRONE = "recycler_drone",
+  MUTANT = "mutant",
 }
 
 export enum GameMode {
@@ -85,6 +86,8 @@ export interface BuildingData {
   maxHp: number;
   tier?: number; // for HQ
   isConstructing?: boolean;
+  tunnelTo?: number; // bunker turret tunnel target id
+  disabledUntilTick?: number; // EMP disables buildings
 }
 
 export interface PlayerData {
@@ -95,6 +98,8 @@ export interface PlayerData {
   resources: PlayerResources;
   isEliminated: boolean;
   pollution: number;
+  allyId?: number; // current alliance partner
+  allyExpiresAt?: number; // tick when alliance ends
 }
 
 export interface GameEvent {
@@ -102,6 +107,13 @@ export interface GameEvent {
   x?: number;
   y?: number;
   duration?: number;
+  radius?: number;
+}
+
+export interface AllianceData {
+  player1Id: number;
+  player2Id: number;
+  expiresAtTick: number;
 }
 
 // ── Room / Lobby ──

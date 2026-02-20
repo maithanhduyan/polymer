@@ -15,6 +15,7 @@
   "files.insertFinalNewline": true,
   "chat.agent.maxRequests": 500000,
   "chat.tools.terminal.autoApprove": {
+  
     "bun": true,
     "/^node scripts/format-quotes\\.mjs$/": {
       "approve": true,
@@ -27,6 +28,23 @@
     "docker build": true,
     "npx": true,
     "npx tsc": true,
-    "continue": true
+    "continue": true,
+    "find": true,
+    "ls": true,
+    "cd": true,
+    "echo": true,
+    "pwd": true,
+    "cat": true,
+    "dir": true,
+    "npm install": true,
+    "npm ci": true,
+    "npm update": true,
+    "npm run": true,
+    "yarn": true,
+    "yarn install": true,
+    "yarn add": true,
+    "yarn remove": true,
+    "yarn upgrade": true,
+    "yarn run": true,
   },
 }

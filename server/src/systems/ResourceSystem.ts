@@ -12,6 +12,8 @@ export function tickResourceSystem(state: GameState, players: Map<number, Player
   for (const building of state.buildings.values()) {
     if (building.type !== BuildingType.RESOURCE_PROCESSOR) continue;
     if (building.isConstructing) continue;
+    // Disabled by EMP or Resource Freeze
+    if (building.disabledUntilTick && state.tick < building.disabledUntilTick) continue;
 
     // Increment production counter
     building.productionTick = (building.productionTick ?? 0) + 1;

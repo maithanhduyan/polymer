@@ -4,9 +4,12 @@
 
 import {
   ServerMessageType,
+  type AllianceData,
+  type GameEvent,
   type GameStateSnapshot,
   type ServerMessage,
   type StateChange,
+  type SuperWeaponType,
   type UnitData,
   type BuildingData,
   type PlayerData,
@@ -25,6 +28,8 @@ export class StateReceiver {
   isGameStarted = false;
   isGameOver = false;
   winnerId = 0;
+  pollution = 0;
+  alliance: AllianceData | null = null;
 
   // Callbacks
   onGameStart?: (state: GameStateSnapshot) => void;
@@ -36,6 +41,12 @@ export class StateReceiver {
   onGameOver?: (winnerId: number) => void;
   onRoomUpdate?: (players: { id: number; name: string; ready: boolean }[]) => void;
   onError?: (message: string) => void;
+  onAllianceFormed?: (alliance: AllianceData) => void;
+  onAllianceBroken?: (player1Id: number, player2Id: number, reason: string) => void;
+  onDistressSignal?: (playerId: number, x: number, y: number) => void;
+  onEventTriggered?: (event: GameEvent) => void;
+  onSuperWeaponFired?: (weaponType: SuperWeaponType, playerId: number, x: number, y: number) => void;
+  onPollutionUpdate?: (pollution: number) => void;
 
   constructor(socket: Socket) {
     socket.onMessage((msg) => this.handleMessage(msg));
@@ -99,6 +110,35 @@ export class StateReceiver {
         break;
 
       case ServerMessageType.PLAYER_ELIMINATED:
+        break;
+
+      case ServerMessageType.ALLIANCE_FORMED:
+        this.alliance = msg.alliance;
+        this.onAllianceFormed?.(msg.alliance);
+        break;
+
+      case ServerMessageType.ALLIANCE_BROKEN:
+        this.alliance = null;
+        this.onAllianceBroken?.(msg.player1Id, msg.player2Id, msg.reason);
+        break;
+
+      case ServerMessageType.DISTRESS_SIGNAL:
+        this.onDistressSignal?.(msg.playerId, msg.x, msg.y);
+        break;
+
+      case ServerMessageType.EVENT_TRIGGERED:
+        this.onEventTriggered?.(msg.event);
+        break;
+
+      case ServerMessageType.SUPER_WEAPON_FIRED:
+        this.onSuperWeaponFired?.(msg.weaponType, msg.playerId, msg.x, msg.y);
+        break;
+
+      case ServerMessageType.POLLUTION_UPDATE:
+        if (msg.playerId === this.playerId) {
+          this.pollution = msg.pollution;
+          this.onPollutionUpdate?.(msg.pollution);
+        }
         break;
 
       case ServerMessageType.GAME_OVER:

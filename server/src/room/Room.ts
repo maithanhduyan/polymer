@@ -25,7 +25,12 @@ import { tickBuildingSystem, placeBuilding } from "../systems/BuildingSystem.js"
 import { tickTrainingSystem, queueTraining } from "../systems/TrainingSystem.js";
 import { sendMessage, broadcastMessage } from "../networking/StateSyncer.js";
 import { tickCollectionSystem } from "../systems/CollectionSystem.js";
+import { DiplomacySystem } from "../systems/DiplomacySystem.js";
+import { EventSystem } from "../systems/EventSystem.js";
+import { PollutionSystem } from "../systems/PollutionSystem.js";
+import { SuperWeaponSystem } from "../systems/SuperWeaponSystem.js";
 import type { SocketData } from "../networking/MessageHandler.js";
+import { distance } from "@polymer/shared";
 
 const PLAYER_COLORS = [0xff0000, 0x0000ff, 0x00ff00, 0xffff00, 0xff00ff, 0x00ffff, 0xff8800, 0x8800ff];
 
@@ -40,6 +45,10 @@ export class Room {
   private gameLoop: GameLoop | null = null;
   private gameMap: GameMap | null = null;
   private fogOfWar: FogOfWar | null = null;
+  private diplomacy: DiplomacySystem | null = null;
+  private eventSystem: EventSystem | null = null;
+  private pollutionSystem: PollutionSystem | null = null;
+  private superWeaponSystem: SuperWeaponSystem | null = null;
   private isStarted = false;
 
   constructor(id: string, gameMode: GameMode) {
@@ -105,6 +114,10 @@ export class Room {
     this.gameMap = new GameMap(BALANCE.MAP_SIZE, BALANCE.MAP_SIZE, mapSeed);
     this.gameState = new GameState(mapSeed);
     this.fogOfWar = new FogOfWar(BALANCE.MAP_SIZE);
+    this.diplomacy = new DiplomacySystem();
+    this.eventSystem = new EventSystem(0);
+    this.pollutionSystem = new PollutionSystem();
+    this.superWeaponSystem = new SuperWeaponSystem();
 
     // Place HQs and starting units
     const spawns = this.gameMap.getSpawnPositions();
@@ -177,11 +190,27 @@ export class Room {
         break;
 
       case ClientMessageType.ATTACK:
-        if (this.gameState) {
+        if (this.gameState && this.gameMap) {
+          // Find target position for pathfinding
+          const attackTarget = this.gameState.units.get(msg.targetId)
+            ?? this.gameState.buildings.get(msg.targetId);
           for (const unitId of msg.unitIds) {
             const unit = this.gameState.units.get(unitId);
             if (unit && unit.ownerId === playerId) {
               unit.attackTargetId = msg.targetId;
+              // Path toward the target so the unit actually moves
+              if (attackTarget) {
+                const path = this.gameMap.pathfinder.findPath(
+                  { x: Math.round(unit.x), y: Math.round(unit.y) },
+                  { x: Math.round(attackTarget.x), y: Math.round(attackTarget.y) },
+                );
+                if (path) {
+                  unit.path = path;
+                  unit.pathIndex = 1;
+                  unit.targetX = attackTarget.x;
+                  unit.targetY = attackTarget.y;
+                }
+              }
             }
           }
         }
@@ -257,17 +286,179 @@ export class Room {
         }
         break;
 
+      case ClientMessageType.ALLY:
+        if (this.gameState && this.diplomacy) {
+          const evt = this.diplomacy.requestAlliance(
+            playerId,
+            msg.targetPlayerId,
+            this.gameState.tick,
+          );
+          if (evt) {
+            this.broadcastAll({
+              type: ServerMessageType.ALLIANCE_FORMED,
+              alliance: {
+                player1Id: evt.player1Id,
+                player2Id: evt.player2Id!,
+                expiresAtTick:
+                  this.gameState.tick +
+                  BALANCE.ALLIANCE_MAX_DURATION * BALANCE.TICK_RATE,
+              },
+            });
+          }
+        }
+        break;
+
+      case ClientMessageType.BETRAY:
+        if (this.gameState && this.diplomacy) {
+          const evt = this.diplomacy.betray(
+            playerId,
+            msg.targetPlayerId,
+            this.gameState.tick,
+          );
+          if (evt) {
+            this.broadcastAll({
+              type: ServerMessageType.ALLIANCE_BROKEN,
+              player1Id: evt.player1Id,
+              player2Id: evt.player2Id!,
+              reason: evt.reason ?? "betrayal",
+            });
+          }
+        }
+        break;
+
+      case ClientMessageType.DISTRESS_SIGNAL:
+        if (this.gameState) {
+          // Find player HQ position
+          for (const building of this.gameState.buildings.values()) {
+            if (
+              building.type === BuildingType.HQ &&
+              building.ownerId === playerId
+            ) {
+              this.broadcastAll({
+                type: ServerMessageType.DISTRESS_SIGNAL,
+                playerId,
+                x: building.x,
+                y: building.y,
+              });
+              break;
+            }
+          }
+        }
+        break;
+
+      case ClientMessageType.SUPER_WEAPON:
+        if (this.gameState && this.superWeaponSystem) {
+          const check = this.superWeaponSystem.canFire(
+            player,
+            msg.weaponType,
+            this.gameState,
+            this.gameState.tick,
+          );
+          if (!check.ok) {
+            sendMessage(player.ws!, {
+              type: ServerMessageType.ERROR,
+              message: check.reason ?? "Cannot fire super weapon",
+            });
+            break;
+          }
+
+          const events = this.superWeaponSystem.fire(
+            player,
+            msg.weaponType,
+            msg.x,
+            msg.y,
+            this.gameState,
+            this.gameState.tick,
+            this.players,
+          );
+
+          // Broadcast the super weapon visual
+          this.broadcastAll({
+            type: ServerMessageType.SUPER_WEAPON_FIRED,
+            weaponType: msg.weaponType,
+            playerId,
+            x: msg.x,
+            y: msg.y,
+          });
+
+          // Broadcast combat results
+          for (const evt of events) {
+            if (evt.type === "unit_died" && evt.id != null) {
+              this.broadcastAll({
+                type: ServerMessageType.UNIT_DIED,
+                unitId: evt.id,
+              });
+            } else if (evt.type === "building_destroyed" && evt.id != null) {
+              this.broadcastAll({
+                type: ServerMessageType.BUILDING_DESTROYED,
+                buildingId: evt.id,
+              });
+              this.checkWinCondition();
+            }
+          }
+        }
+        break;
+
+      case ClientMessageType.TUNNEL_MOVE:
+        if (this.gameState) {
+          const fromBunker = this.gameState.buildings.get(msg.fromBunkerId);
+          const toBunker = this.gameState.buildings.get(msg.toBunkerId);
+          if (
+            fromBunker &&
+            toBunker &&
+            fromBunker.ownerId === playerId &&
+            toBunker.ownerId === playerId &&
+            fromBunker.type === BuildingType.BUNKER_TURRET &&
+            toBunker.type === BuildingType.BUNKER_TURRET
+          ) {
+            // Teleport units to destination bunker
+            for (const unitId of msg.unitIds) {
+              const unit = this.gameState.units.get(unitId);
+              if (unit && unit.ownerId === playerId) {
+                unit.x = toBunker.x;
+                unit.y = toBunker.y;
+                unit.path = undefined;
+                unit.pathIndex = undefined;
+              }
+            }
+          }
+        }
+        break;
+
       default:
         break;
     }
   }
 
   private onTick(state: GameState, players: Map<number, Player>): void {
-    // 1. Movement
-    tickMovementSystem(state);
+    // 0. Compute pollution speed multipliers
+    const speedMultipliers = new Map<number, number>();
+    if (this.pollutionSystem) {
+      for (const player of players.values()) {
+        if (player.isEliminated) continue;
+        const mult = this.pollutionSystem.getSpeedMultiplier(player.pollution);
+        if (mult < 1) speedMultipliers.set(player.id, mult);
+      }
+    }
 
-    // 2. Combat
-    const combatEvents = tickCombatSystem(state);
+    // 1. Movement (with pollution speed debuffs + storm blocking)
+    const stormCheck = this.eventSystem
+      ? (x: number, y: number) => this.eventSystem!.isBlockedByStorm(x, y, state.tick)
+      : undefined;
+    tickMovementSystem(state, speedMultipliers, stormCheck);
+
+    // 2. Combat (with alliance checks)
+    const alliedPairs = new Set<string>();
+    if (this.diplomacy) {
+      for (const alliance of this.diplomacy.getAllAlliances()) {
+        const key =
+          alliance.player1Id < alliance.player2Id
+            ? `${alliance.player1Id}-${alliance.player2Id}`
+            : `${alliance.player2Id}-${alliance.player1Id}`;
+        alliedPairs.add(key);
+      }
+    }
+    const combatEvents = tickCombatSystem(state, alliedPairs);
     for (const evt of combatEvents) {
       if (evt.type === "unit_died") {
         this.broadcastAll({ type: ServerMessageType.UNIT_DIED, unitId: evt.id });
@@ -278,7 +469,19 @@ export class Room {
     }
 
     // 3. Building construction
-    tickBuildingSystem(state);
+    const completedIds = tickBuildingSystem(state);
+    if (completedIds.length > 0) {
+      const buildChanges = completedIds.map((id) => ({
+        entity: "building" as const,
+        id,
+        changes: { isConstructing: false },
+      }));
+      this.broadcastAll({
+        type: ServerMessageType.STATE_DELTA,
+        tick: state.tick,
+        changes: buildChanges,
+      });
+    }
 
     // 4. Training
     const spawns = tickTrainingSystem(state, players);
@@ -308,12 +511,119 @@ export class Room {
       tickCollectionSystem(state, this.gameMap, players);
     }
 
-    // 6. Fog of War
-    if (this.fogOfWar) {
-      this.fogOfWar.update(state);
+    // 6. Pollution system (accumulate + mutant spawns)
+    if (this.pollutionSystem) {
+      const pollutionEvents = this.pollutionSystem.tick(state, players);
+      for (const evt of pollutionEvents) {
+        if (evt.type === "mutant_spawned") {
+          // Compute path for critical-level mutants toward their target
+          if (evt.unit.attackTargetId && this.gameMap) {
+            const target = state.buildings.get(evt.unit.attackTargetId);
+            if (target) {
+              const path = this.gameMap.pathfinder.findPath(
+                { x: Math.round(evt.unit.x), y: Math.round(evt.unit.y) },
+                { x: Math.round(target.x), y: Math.round(target.y) },
+              );
+              if (path) {
+                evt.unit.path = path;
+                evt.unit.pathIndex = 1;
+              }
+            }
+          }
+          this.broadcastAll({
+            type: ServerMessageType.UNIT_SPAWNED,
+            unit: {
+              id: evt.unit.id,
+              type: evt.unit.type,
+              ownerId: evt.unit.ownerId,
+              x: evt.unit.x,
+              y: evt.unit.y,
+              hp: evt.unit.hp,
+              maxHp: evt.unit.maxHp,
+            },
+          });
+        }
+      }
+
+      // Broadcast pollution updates every 5 seconds
+      if (state.tick % (BALANCE.TICK_RATE * 5) === 0) {
+        for (const player of players.values()) {
+          if (player.ws && !player.isEliminated) {
+            sendMessage(player.ws, {
+              type: ServerMessageType.POLLUTION_UPDATE,
+              playerId: player.id,
+              pollution: player.pollution,
+            });
+          }
+        }
+      }
     }
 
-    // 7. Send state deltas (simplified: send resource updates every second)
+    // 7. Diplomacy system (expire alliances)
+    if (this.diplomacy) {
+      const diploEvents = this.diplomacy.tick(state.tick);
+      for (const evt of diploEvents) {
+        if (evt.type === "alliance_broken") {
+          this.broadcastAll({
+            type: ServerMessageType.ALLIANCE_BROKEN,
+            player1Id: evt.player1Id,
+            player2Id: evt.player2Id!,
+            reason: evt.reason ?? "expired",
+          });
+        }
+      }
+    }
+
+    // 8. Event system (random events)
+    if (this.eventSystem && this.gameMap) {
+      const eventResult = this.eventSystem.tick(state.tick, state, this.gameMap);
+      if (eventResult) {
+        this.broadcastAll({
+          type: ServerMessageType.EVENT_TRIGGERED,
+          event: eventResult.event,
+        });
+
+        // Handle acid rain tower destruction broadcasts
+        for (const action of eventResult.actions) {
+          if (action.type === "damage_towers") {
+            // Find destroyed towers and broadcast
+            for (const building of state.buildings.values()) {
+              if (
+                building.type === BuildingType.TOWER_TURRET &&
+                building.hp <= 0
+              ) {
+                this.broadcastAll({
+                  type: ServerMessageType.BUILDING_DESTROYED,
+                  buildingId: building.id,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 9. Resource Processor capture mechanic
+    this.tickCaptureMechanic(state, players);
+
+    // 10. Fog of War
+    if (this.fogOfWar) {
+      this.fogOfWar.update(state);
+      // Earthquake: reveal all bunker turrets to all players
+      if (this.eventSystem?.areBunkersRevealed(state.tick)) {
+        for (const building of state.buildings.values()) {
+          if (building.type === BuildingType.BUNKER_TURRET) {
+            for (const player of players.values()) {
+              if (!player.isEliminated) {
+                this.fogOfWar.revealPosition(player.id, Math.round(building.x), Math.round(building.y), 2);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 11. Send state deltas (simplified: send resource updates every second)
     if (state.tick % BALANCE.TICK_RATE === 0) {
       for (const player of players.values()) {
         if (player.ws && !player.isEliminated) {
@@ -327,7 +637,7 @@ export class Room {
       }
     }
 
-    // 8. Broadcast positions (every 3 ticks = ~6.67 updates/s)
+    // 12. Broadcast positions (every 3 ticks = ~6.67 updates/s)
     if (state.tick % 3 === 0) {
       const changes = Array.from(state.units.values()).map((u) => ({
         entity: "unit" as const,
@@ -340,6 +650,58 @@ export class Room {
           tick: state.tick,
           changes,
         });
+      }
+    }
+  }
+
+  /** Resource Processor capture: enemy units near undefended processor can capture it (§4.2) */
+  private tickCaptureMechanic(state: GameState, players: Map<number, Player>): void {
+    // Check every 20 ticks (1 second)
+    if (state.tick % BALANCE.TICK_RATE !== 0) return;
+
+    for (const building of state.buildings.values()) {
+      if (building.type !== BuildingType.RESOURCE_PROCESSOR) continue;
+      if (building.isConstructing) continue;
+
+      // Count owner units vs enemy units within 3 tiles
+      let ownerUnits = 0;
+      let capturer = -1;
+      let capturerCount = 0;
+
+      for (const unit of state.units.values()) {
+        const dist = distance(unit, building);
+        if (dist > 3) continue;
+        if (unit.ownerId === building.ownerId) {
+          ownerUnits++;
+        } else if (unit.ownerId !== 0) {
+          // Track which enemy has the most units nearby
+          if (unit.ownerId === capturer) {
+            capturerCount++;
+          } else if (capturerCount === 0) {
+            capturer = unit.ownerId;
+            capturerCount = 1;
+          }
+        }
+      }
+
+      // Capture if: no owner units, and at least 2 enemy units nearby
+      if (ownerUnits === 0 && capturerCount >= 2 && capturer > 0) {
+        const capturingPlayer = players.get(capturer);
+        if (capturingPlayer && !capturingPlayer.isEliminated) {
+          building.ownerId = capturer;
+          // Broadcast capture as building update
+          this.broadcastAll({
+            type: ServerMessageType.STATE_DELTA,
+            tick: state.tick,
+            changes: [
+              {
+                entity: "building",
+                id: building.id,
+                changes: { ownerId: capturer } as Partial<import("@polymer/shared").BuildingData>,
+              },
+            ],
+          });
+        }
       }
     }
   }

@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import Phaser from "phaser";
-import { BALANCE, BuildingType, UnitType } from "@polymer/shared";
+import { BALANCE, BuildingType, GameEventType, SuperWeaponType, UnitType } from "@polymer/shared";
 import type { StateReceiver } from "../networking/StateReceiver.js";
 import type { CommandSender } from "../networking/CommandSender.js";
 import type { GameScene } from "./GameScene.js";
@@ -70,12 +70,12 @@ interface UnitDef {
   label: string;
   costSoft: number;
   costHard: number;
-  from: "barracks" | "vehicle_factory";
+  from: "hq" | "barracks" | "vehicle_factory";
   hotkey: string;
 }
 
 const UNITS: UnitDef[] = [
-  { type: UnitType.SCAVENGER, label: "Scavenger", costSoft: 30, costHard: 0, from: "barracks", hotkey: "1" },
+  { type: UnitType.SCAVENGER, label: "Scavenger", costSoft: 30, costHard: 0, from: "hq", hotkey: "1" },
   { type: UnitType.GRUNT, label: "Grunt", costSoft: 50, costHard: 0, from: "barracks", hotkey: "2" },
   { type: UnitType.SHARPSHOOTER, label: "Sharpshooter", costSoft: 80, costHard: 20, from: "barracks", hotkey: "3" },
   { type: UnitType.SUICIDE_BOMBER, label: "Bomber", costSoft: 30, costHard: 30, from: "barracks", hotkey: "4" },
@@ -121,6 +121,22 @@ export class HUDScene extends Phaser.Scene {
   private upgradeTierText!: Phaser.GameObjects.Text;
   private upgradeCostText!: Phaser.GameObjects.Text;
   private upgradeBtn!: Phaser.GameObjects.Text;
+
+  // Phase 3: Event notification
+  private eventToast!: Phaser.GameObjects.Text;
+  private eventToastTimer?: Phaser.Time.TimerEvent;
+
+  // Phase 3: Pollution indicator
+  private pollutionText!: Phaser.GameObjects.Text;
+
+  // Phase 3: Diplomacy panel
+  private diplomacyPanel!: Phaser.GameObjects.Container;
+  private allyStatusText!: Phaser.GameObjects.Text;
+
+  // Phase 3: Super weapon panel
+  private superWeaponPanel!: Phaser.GameObjects.Container;
+  private diplomacyPlayerBtns: { container: Phaser.GameObjects.Container; nameText: Phaser.GameObjects.Text; actionBtn: Phaser.GameObjects.Text; playerId: number }[] = [];
+  private superWeaponBtns: { btn: Phaser.GameObjects.Text; costText: Phaser.GameObjects.Text }[] = [];
 
   constructor() {
     super({ key: "HUDScene" });
@@ -171,6 +187,39 @@ export class HUDScene extends Phaser.Scene {
 
     // ── HQ Upgrade panel ──
     this.createUpgradePanel(w, h);
+
+    // ── Phase 3: Event toast (center-top) ──
+    this.eventToast = this.add
+      .text(w / 2, 90, "", {
+        fontSize: "14px",
+        fontFamily: "monospace",
+        color: "#ffff00",
+        backgroundColor: "#1a1a00cc",
+        padding: { x: 16, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(1100)
+      .setVisible(false);
+
+    // ── Phase 3: Pollution indicator in resource bar ──
+    this.pollutionText = this.add
+      .text(400, 8, "", {
+        fontSize: "16px",
+        fontFamily: "monospace",
+        color: "#aa88ff",
+      })
+      .setScrollFactor(0)
+      .setDepth(1000);
+
+    // ── Phase 3: Diplomacy panel (left-center) ──
+    this.createDiplomacyPanel(h);
+
+    // ── Phase 3: Super weapon panel ──
+    this.createSuperWeaponPanel(w, h);
+
+    // ── Phase 3: Wire receiver callbacks ──
+    this.setupPhase3Callbacks();
 
     // ── Hotkeys ──
     this.setupHotkeys();
@@ -256,6 +305,11 @@ export class HUDScene extends Phaser.Scene {
         this.buildModeLabel.setText(
           `🔨 PLACING: ${this.gameScene.buildMode.replace(/_/g, " ").toUpperCase()} — Click to place, ESC/Right-click to cancel`,
         );
+      } else if (this.gameScene.superWeaponMode) {
+        this.buildModeLabel.setVisible(true);
+        this.buildModeLabel.setText(
+          `🎯 TARGET: ${this.gameScene.superWeaponMode.replace(/_/g, " ").toUpperCase()} — Click to fire, ESC/Right-click to cancel`,
+        );
       } else {
         this.buildModeLabel.setVisible(false);
       }
@@ -273,6 +327,26 @@ export class HUDScene extends Phaser.Scene {
 
     // Update HQ upgrade panel
     this.updateUpgradePanel();
+
+    // Update super weapon panel
+    this.updateSuperWeaponPanel();
+
+    // Update pollution display
+    if (this.receiver) {
+      const pollution = this.receiver.pollution;
+      if (pollution >= BALANCE.POLLUTION_CRITICAL_THRESHOLD) {
+        this.pollutionText.setText("☢ CRITICAL").setColor("#ff0000");
+      } else if (pollution >= BALANCE.POLLUTION_HIGH_THRESHOLD) {
+        this.pollutionText.setText("☢ HIGH").setColor("#ff8800");
+      } else if (pollution >= BALANCE.POLLUTION_MEDIUM_THRESHOLD) {
+        this.pollutionText.setText("☢ MEDIUM").setColor("#ffaa44");
+      } else {
+        this.pollutionText.setText("");
+      }
+    }
+
+    // Update diplomacy panel
+    this.updateDiplomacyPanel();
   }
 
   // ══════════════════════════════════════════════════════════
@@ -593,7 +667,7 @@ export class HUDScene extends Phaser.Scene {
     ) return;
 
     // Find an owned building of the right type
-    const requiredBuilding = def.from === "barracks" ? "barracks" : "vehicle_factory";
+    const requiredBuilding = def.from === "hq" ? "hq" : def.from === "barracks" ? "barracks" : "vehicle_factory";
     for (const b of this.receiver.buildings.values()) {
       if (b.ownerId === this.receiver.playerId && b.type === requiredBuilding) {
         this.sender.trainUnit(b.id, def.type);
@@ -634,6 +708,8 @@ export class HUDScene extends Phaser.Scene {
     this.buildModeLabel?.setPosition(w / 2, 60);
     this.minimap?.setPosition(w - 172, 46);
     this.upgradePanel?.setPosition(w / 2 - 120, h - 90);
+    this.diplomacyPanel?.setPosition(8, h / 2 - 120);
+    this.superWeaponPanel?.setPosition(w / 2 - 160, 40);
   }
 
   // ══════════════════════════════════════════════════════════
@@ -746,6 +822,299 @@ export class HUDScene extends Phaser.Scene {
     if (this.receiver.softPlastic < softCost || this.receiver.hardPlastic < hardCost) return;
 
     this.sender.upgradeBuilding(buildingId, "tier");
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Phase 3: Diplomacy Panel
+  // ══════════════════════════════════════════════════════════
+
+  private createDiplomacyPanel(h: number): void {
+    this.diplomacyPanel = this.add.container(8, h / 2 - 120);
+    this.diplomacyPanel.setScrollFactor(0).setDepth(1000);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x0a0a0a, 0.85);
+    bg.fillRect(0, 0, 190, 260);
+    bg.lineStyle(1, 0x4488ff, 0.4);
+    bg.strokeRect(0, 0, 190, 260);
+    this.diplomacyPanel.add(bg);
+
+    const title = this.add
+      .text(95, 8, "🤝 DIPLOMACY", {
+        fontSize: "12px",
+        fontFamily: "monospace",
+        color: "#4488ff",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5, 0);
+    this.diplomacyPanel.add(title);
+
+    this.allyStatusText = this.add
+      .text(10, 28, "No Alliance", {
+        fontSize: "11px",
+        fontFamily: "monospace",
+        color: "#888888",
+        wordWrap: { width: 170 },
+      });
+    this.diplomacyPanel.add(this.allyStatusText);
+
+    // Pre-create player entries (up to 7 other players)
+    for (let i = 0; i < 7; i++) {
+      const y = 52 + i * 26;
+      const container = this.add.container(10, y);
+      container.setVisible(false);
+
+      const nameText = this.add.text(0, 0, "", {
+        fontSize: "10px",
+        fontFamily: "monospace",
+        color: "#aaaaaa",
+      });
+      container.add(nameText);
+
+      const actionBtn = this.add
+        .text(120, 0, "", {
+          fontSize: "10px",
+          fontFamily: "monospace",
+          color: "#44aaff",
+          backgroundColor: "#0a1a2a",
+          padding: { x: 4, y: 1 },
+        })
+        .setInteractive({ useHandCursor: true });
+      container.add(actionBtn);
+
+      actionBtn.on("pointerdown", () => {
+        const entry = this.diplomacyPlayerBtns[i];
+        if (!entry || !this.sender || !this.receiver) return;
+        const alliance = this.receiver.alliance;
+        const myId = this.receiver.playerId;
+        const isAlly =
+          alliance &&
+          ((alliance.player1Id === myId && alliance.player2Id === entry.playerId) ||
+            (alliance.player2Id === myId && alliance.player1Id === entry.playerId));
+        if (isAlly) {
+          this.sender.betray(entry.playerId);
+        } else if (!alliance) {
+          this.sender.requestAlliance(entry.playerId);
+        }
+      });
+
+      this.diplomacyPanel.add(container);
+      this.diplomacyPlayerBtns.push({ container, nameText, actionBtn, playerId: 0 });
+    }
+
+    // Distress signal button at bottom
+    const distressBtn = this.add
+      .text(95, 235, "[ 🆘 DISTRESS ]", {
+        fontSize: "11px",
+        fontFamily: "monospace",
+        color: "#ff4444",
+        backgroundColor: "#1a0a0a",
+        padding: { x: 8, y: 3 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    this.diplomacyPanel.add(distressBtn);
+
+    distressBtn.on("pointerover", () => distressBtn.setColor("#ff8888"));
+    distressBtn.on("pointerout", () => distressBtn.setColor("#ff4444"));
+    distressBtn.on("pointerdown", () => {
+      this.sender?.sendDistressSignal();
+    });
+  }
+
+  private updateDiplomacyPanel(): void {
+    if (!this.receiver) return;
+
+    const players = this.receiver.players;
+    const myId = this.receiver.playerId;
+    const alliance = this.receiver.alliance;
+
+    // Update alliance status text
+    if (alliance) {
+      const allyId = alliance.player1Id === myId ? alliance.player2Id : alliance.player1Id;
+      const ally = players.find((p) => p.id === allyId);
+      this.allyStatusText.setText(`Allied: ${ally?.name ?? "Player " + allyId}`).setColor("#44aaff");
+    } else {
+      this.allyStatusText.setText("No Alliance").setColor("#888888");
+    }
+
+    // Update player entries
+    let idx = 0;
+    for (const p of players) {
+      if (p.id === myId || p.isEliminated) continue;
+      if (idx >= this.diplomacyPlayerBtns.length) break;
+
+      const entry = this.diplomacyPlayerBtns[idx];
+      entry.playerId = p.id;
+      entry.container.setVisible(true);
+      entry.nameText.setText(p.name);
+
+      const isAlly =
+        alliance &&
+        ((alliance.player1Id === myId && alliance.player2Id === p.id) ||
+          (alliance.player2Id === myId && alliance.player1Id === p.id));
+      if (isAlly) {
+        entry.actionBtn.setText("[BETRAY]").setColor("#ff4444");
+      } else if (alliance) {
+        entry.actionBtn.setText("—").setColor("#444444");
+      } else {
+        entry.actionBtn.setText("[ALLY]").setColor("#44aaff");
+      }
+      idx++;
+    }
+
+    // Hide unused entries
+    for (let i = idx; i < this.diplomacyPlayerBtns.length; i++) {
+      this.diplomacyPlayerBtns[i].container.setVisible(false);
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Phase 3: Super Weapon Panel
+  // ══════════════════════════════════════════════════════════
+
+  private createSuperWeaponPanel(w: number, _h: number): void {
+    this.superWeaponPanel = this.add.container(w / 2 - 160, 40);
+    this.superWeaponPanel.setScrollFactor(0).setDepth(1000).setVisible(false);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x1a0a0a, 0.9);
+    bg.fillRect(0, 0, 320, 50);
+    bg.lineStyle(1, 0xff4400, 0.5);
+    bg.strokeRect(0, 0, 320, 50);
+    this.superWeaponPanel.add(bg);
+
+    const weapons = [
+      { type: SuperWeaponType.MOLTEN_PLASTIC_BOMB, label: "💣 MOLTEN", cost: BALANCE.MOLTEN_BOMB_COST },
+      { type: SuperWeaponType.POLYMER_EMP, label: "⚡ EMP", cost: BALANCE.EMP_COST },
+      { type: SuperWeaponType.RESOURCE_FREEZE, label: "❄ FREEZE", cost: BALANCE.RESOURCE_FREEZE_COST },
+    ];
+
+    for (let i = 0; i < weapons.length; i++) {
+      const wep = weapons[i];
+      const x = 10 + i * 105;
+
+      const btn = this.add
+        .text(x, 6, wep.label, {
+          fontSize: "11px",
+          fontFamily: "monospace",
+          color: "#ff8844",
+          backgroundColor: "#0a0a0a",
+          padding: { x: 6, y: 3 },
+        })
+        .setInteractive({ useHandCursor: true });
+      this.superWeaponPanel.add(btn);
+
+      const costText = this.add.text(x, 30, `${wep.cost}🔴`, {
+        fontSize: "9px",
+        fontFamily: "monospace",
+        color: "#666666",
+      });
+      this.superWeaponPanel.add(costText);
+
+      btn.on("pointerover", () => btn.setColor("#ffaa66"));
+      btn.on("pointerout", () => btn.setColor("#ff8844"));
+      btn.on("pointerdown", () => {
+        if (!this.receiver || !this.gameScene) return;
+        if (this.receiver.hardPlastic >= wep.cost) {
+          this.gameScene.enterSuperWeaponMode(wep.type);
+        }
+      });
+
+      this.superWeaponBtns.push({ btn, costText });
+    }
+  }
+
+  private updateSuperWeaponPanel(): void {
+    if (!this.receiver) {
+      this.superWeaponPanel.setVisible(false);
+      return;
+    }
+
+    // Check if player has Tier 3 HQ
+    let hasTier3 = false;
+    for (const b of this.receiver.buildings.values()) {
+      if (b.ownerId === this.receiver.playerId && b.type === BuildingType.HQ && (b.tier ?? 1) >= 3) {
+        hasTier3 = true;
+        break;
+      }
+    }
+
+    this.superWeaponPanel.setVisible(hasTier3);
+    if (!hasTier3) return;
+
+    // Update affordability
+    const costs = [BALANCE.MOLTEN_BOMB_COST, BALANCE.EMP_COST, BALANCE.RESOURCE_FREEZE_COST];
+    for (let i = 0; i < this.superWeaponBtns.length; i++) {
+      const canAfford = this.receiver.hardPlastic >= costs[i];
+      this.superWeaponBtns[i].btn.setAlpha(canAfford ? 1 : 0.4);
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Phase 3: Event Notifications & Callbacks
+  // ══════════════════════════════════════════════════════════
+
+  private setupPhase3Callbacks(): void {
+    if (!this.receiver) return;
+
+    this.receiver.onEventTriggered = (event) => {
+      let msg = "";
+      switch (event.type) {
+        case GameEventType.ACID_RAIN:
+          msg = "☢ ACID RAIN — Tower turrets damaged!";
+          break;
+        case GameEventType.EARTHQUAKE:
+          msg = "🌍 EARTHQUAKE — Bunkers revealed!";
+          break;
+        case GameEventType.GARBAGE_SHIP:
+          msg = "🚢 GARBAGE SHIP — Resources at center!";
+          break;
+        case GameEventType.TOXIC_STORM:
+          msg = "🌪 TOXIC STORM — Area blocked!";
+          break;
+      }
+      this.showEventToast(msg);
+    };
+
+    this.receiver.onDistressSignal = (playerId, _x, _y) => {
+      const p = this.receiver!.players.find((pl) => pl.id === playerId);
+      this.showEventToast(`🆘 ${p?.name ?? "Player"} requests help!`);
+    };
+
+    this.receiver.onSuperWeaponFired = (weaponType, playerId, _x, _y) => {
+      const p = this.receiver!.players.find((pl) => pl.id === playerId);
+      const name = p?.name ?? "Unknown";
+      let msg = "";
+      switch (weaponType) {
+        case SuperWeaponType.MOLTEN_PLASTIC_BOMB:
+          msg = `💣 ${name} fired Molten Plastic Bomb!`;
+          break;
+        case SuperWeaponType.POLYMER_EMP:
+          msg = `⚡ ${name} fired Polymer EMP!`;
+          break;
+        case SuperWeaponType.RESOURCE_FREEZE:
+          msg = `❄ ${name} used Resource Freeze!`;
+          break;
+      }
+      this.showEventToast(msg);
+    };
+
+    this.receiver.onAllianceFormed = () => {
+      this.showEventToast("🤝 Alliance formed!");
+    };
+
+    this.receiver.onAllianceBroken = (_p1, _p2, reason) => {
+      this.showEventToast(`💔 Alliance broken: ${reason}`);
+    };
+  }
+
+  private showEventToast(msg: string): void {
+    this.eventToast.setText(msg).setVisible(true);
+    if (this.eventToastTimer) this.eventToastTimer.destroy();
+    this.eventToastTimer = this.time.delayedCall(5000, () => {
+      this.eventToast.setVisible(false);
+    });
   }
 
   // ══════════════════════════════════════════════════════════

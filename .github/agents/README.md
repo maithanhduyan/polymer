@@ -11,6 +11,7 @@ Use `@AgentName` in Copilot Chat to invoke them.
 
 | Agent | File | Chat Name | Role | Scope |
 |---|---|---|---|---|
+| **Agent** | `agent.md` | `@Agent` | Master orchestrator — full game creation loop | All phases, all packages |
 | **Super Agent** | `super-agent.md` | `@SuperAgent` | Supreme overseer, quality guard | `.github/agents/`, `docs/` |
 | **Project Manager** | `project-manager.md` | `@ProjectManager` | Coordination, planning, phase reports | All phases |
 | **Business Analyst** | `business-analyst.md` | `@BusinessAnalyst` | Requirements, specs, acceptance criteria | `docs/specs/` |

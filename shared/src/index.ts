@@ -18,6 +18,7 @@ export {
   UnitType,
 } from "./types.js";
 export type {
+  AllianceData,
   BuildingData,
   GameEvent,
   GameStateSnapshot,

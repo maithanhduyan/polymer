@@ -45,6 +45,11 @@ export class FogOfWar {
     }
   }
 
+  /** Reveal a position to a specific player (public for earthquake bunker reveal) */
+  revealPosition(playerId: number, x: number, y: number, radius: number): void {
+    this.revealCircle(playerId, x, y, radius);
+  }
+
   private revealCircle(playerId: number, cx: number, cy: number, radius: number): void {
     const grid = this.visibility.get(playerId);
     if (!grid) return;

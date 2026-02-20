@@ -64,4 +64,12 @@ export class CommandSender {
   fireSuperWeapon(weaponType: SuperWeaponType, x: number, y: number): void {
     this.socket.send({ type: ClientMessageType.SUPER_WEAPON, weaponType, x, y });
   }
+
+  sendDistressSignal(): void {
+    this.socket.send({ type: ClientMessageType.DISTRESS_SIGNAL });
+  }
+
+  tunnelMove(unitIds: number[], fromBunkerId: number, toBunkerId: number): void {
+    this.socket.send({ type: ClientMessageType.TUNNEL_MOVE, unitIds, fromBunkerId, toBunkerId });
+  }
 }

@@ -26,7 +26,11 @@ export const BALANCE = {
   BARRACKS_HP: 400,
   VEHICLE_FACTORY_HP: 500,
   TOWER_TURRET_HP: 250,
+  TOWER_TURRET_DPS: 12,
+  TOWER_TURRET_RANGE: 10,
   BUNKER_TURRET_HP: 200,
+  BUNKER_TURRET_DPS: 18,
+  BUNKER_TURRET_RANGE: 6,
 
   // ── Building Costs (Soft / Hard) ──
   PROCESSOR_COST_SOFT: 150,
@@ -49,6 +53,7 @@ export const BALANCE = {
     PLASTIC_BULLDOZER: { costSoft: 200, costHard: 100, hp: 400, dps: 25, speed: 1.5, range: 1 },
     HOT_PLASTIC_SPRAYER: { costSoft: 150, costHard: 150, hp: 200, dps: 15, speed: 2, range: 4 },
     RECYCLER_DRONE: { costSoft: 100, costHard: 50, hp: 80, dps: 0, speed: 5, range: 0 },
+    MUTANT: { costSoft: 0, costHard: 0, hp: 120, dps: 12, speed: 2, range: 1 },
   } as const,
 
   // ── Pollution ──
@@ -68,10 +73,18 @@ export const BALANCE = {
   // ── Super Weapons ──
   MOLTEN_BOMB_COST: 500,
   MOLTEN_BOMB_COOLDOWN: 120,
+  MOLTEN_BOMB_RADIUS: 5,
+  MOLTEN_BOMB_DAMAGE: 300,
   EMP_COST: 400,
   EMP_COOLDOWN: 90,
+  EMP_RADIUS: 8,
+  EMP_DISABLE_DURATION: 15, // seconds
   RESOURCE_FREEZE_COST: 300,
   RESOURCE_FREEZE_COOLDOWN: 60,
+  RESOURCE_FREEZE_DURATION: 20, // seconds
+
+  // ── Tunnel ──
+  TUNNEL_MOVE_TICKS: 40, // 2 seconds to teleport
 
   // ── Win Conditions ──
   KING_OF_HILL_TARGET: 300, // seconds

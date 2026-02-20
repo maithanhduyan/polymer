@@ -10,6 +10,7 @@ import type {
   GameStateSnapshot,
   SuperWeaponType,
   UnitData,
+  AllianceData,
 } from "./types.js";
 
 // ── Client → Server Messages ──
@@ -31,6 +32,8 @@ export enum ClientMessageType {
   ALLY = "ally",
   BETRAY = "betray",
   SUPER_WEAPON = "super_weapon",
+  DISTRESS_SIGNAL = "distress_signal",
+  TUNNEL_MOVE = "tunnel_move",
 }
 
 export type ClientMessage =
@@ -53,7 +56,9 @@ export type ClientMessage =
       weaponType: SuperWeaponType;
       x: number;
       y: number;
-    };
+    }
+  | { type: ClientMessageType.DISTRESS_SIGNAL }
+  | { type: ClientMessageType.TUNNEL_MOVE; unitIds: number[]; fromBunkerId: number; toBunkerId: number };
 
 // ── Server → Client Messages ──
 
@@ -77,6 +82,11 @@ export enum ServerMessageType {
   EVENT_TRIGGERED = "event_triggered",
   PLAYER_ELIMINATED = "player_eliminated",
   GAME_OVER = "game_over",
+  ALLIANCE_FORMED = "alliance_formed",
+  ALLIANCE_BROKEN = "alliance_broken",
+  DISTRESS_SIGNAL = "distress_signal",
+  SUPER_WEAPON_FIRED = "super_weapon_fired",
+  POLLUTION_UPDATE = "pollution_update",
 }
 
 export type StateChange =
@@ -109,4 +119,9 @@ export type ServerMessage =
     }
   | { type: ServerMessageType.EVENT_TRIGGERED; event: GameEvent }
   | { type: ServerMessageType.PLAYER_ELIMINATED; playerId: number }
-  | { type: ServerMessageType.GAME_OVER; winnerId: number };
+  | { type: ServerMessageType.GAME_OVER; winnerId: number }
+  | { type: ServerMessageType.ALLIANCE_FORMED; alliance: AllianceData }
+  | { type: ServerMessageType.ALLIANCE_BROKEN; player1Id: number; player2Id: number; reason: string }
+  | { type: ServerMessageType.DISTRESS_SIGNAL; playerId: number; x: number; y: number }
+  | { type: ServerMessageType.SUPER_WEAPON_FIRED; weaponType: SuperWeaponType; playerId: number; x: number; y: number }
+  | { type: ServerMessageType.POLLUTION_UPDATE; playerId: number; pollution: number };
