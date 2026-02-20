@@ -5,6 +5,7 @@
 import { BALANCE, type PlayerData, type PlayerResources } from "@polymer/shared";
 import type { ServerWebSocket } from "bun";
 import type { SocketData } from "../networking/MessageHandler.js";
+import { randomBytes } from "crypto";
 
 export class Player {
   readonly id: number;
@@ -15,6 +16,10 @@ export class Player {
   pollution: number;
   isEliminated: boolean;
   isReady: boolean;
+  isSpectator: boolean;
+  isDisconnected: boolean;
+  disconnectedAtTick: number;
+  reconnectToken: string;
   ws: ServerWebSocket<SocketData> | null;
 
   constructor(id: number, name: string, color: number, ws: ServerWebSocket<SocketData> | null) {
@@ -28,6 +33,10 @@ export class Player {
     this.pollution = 0;
     this.isEliminated = false;
     this.isReady = false;
+    this.isSpectator = false;
+    this.isDisconnected = false;
+    this.disconnectedAtTick = 0;
+    this.reconnectToken = randomBytes(16).toString("hex");
     this.ws = ws;
   }
 
@@ -51,6 +60,8 @@ export class Player {
       resources: { ...this.resources },
       isEliminated: this.isEliminated,
       pollution: this.pollution,
+      isSpectator: this.isSpectator,
+      isDisconnected: this.isDisconnected,
     };
   }
 }

@@ -8,6 +8,7 @@ import type { StateReceiver } from "../networking/StateReceiver.js";
 import type { CommandSender } from "../networking/CommandSender.js";
 import type { GameScene } from "./GameScene.js";
 import { Minimap } from "../rendering/Minimap.js";
+import { sfx } from "../audio/SFXManager.js";
 
 interface HUDData {
   receiver?: StateReceiver;
@@ -138,6 +139,16 @@ export class HUDScene extends Phaser.Scene {
   private diplomacyPlayerBtns: { container: Phaser.GameObjects.Container; nameText: Phaser.GameObjects.Text; actionBtn: Phaser.GameObjects.Text; playerId: number }[] = [];
   private superWeaponBtns: { btn: Phaser.GameObjects.Text; costText: Phaser.GameObjects.Text }[] = [];
 
+  // Phase 4: KOTH overlay
+  private kothPanel!: Phaser.GameObjects.Container;
+  private kothTimerTexts: Phaser.GameObjects.Text[] = [];
+  private kothControllerText!: Phaser.GameObjects.Text;
+
+  // Phase 4: Chat
+  private chatPanel!: Phaser.GameObjects.Container;
+  private chatMessages: Phaser.GameObjects.Text[] = [];
+  private chatInputActive = false;
+
   constructor() {
     super({ key: "HUDScene" });
   }
@@ -220,6 +231,15 @@ export class HUDScene extends Phaser.Scene {
 
     // ── Phase 3: Wire receiver callbacks ──
     this.setupPhase3Callbacks();
+
+    // ── Phase 4: KOTH panel (top-center) ──
+    this.createKothPanel(w);
+
+    // ── Phase 4: Chat panel (bottom-center-left) ──
+    this.createChatPanel(w, h);
+
+    // ── Phase 4: Wire receiver callbacks ──
+    this.setupPhase4Callbacks();
 
     // ── Hotkeys ──
     this.setupHotkeys();
@@ -347,6 +367,9 @@ export class HUDScene extends Phaser.Scene {
 
     // Update diplomacy panel
     this.updateDiplomacyPanel();
+
+    // Update KOTH panel (Phase 4)
+    this.updateKothPanel();
   }
 
   // ══════════════════════════════════════════════════════════
@@ -1114,6 +1137,150 @@ export class HUDScene extends Phaser.Scene {
     if (this.eventToastTimer) this.eventToastTimer.destroy();
     this.eventToastTimer = this.time.delayedCall(5000, () => {
       this.eventToast.setVisible(false);
+    });
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Phase 4: KOTH panel
+  // ══════════════════════════════════════════════════════════
+
+  private createKothPanel(w: number): void {
+    this.kothPanel = this.add.container(w / 2, 35).setDepth(1100).setVisible(false);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x111122, 0.85);
+    bg.fillRect(-160, -15, 320, 90);
+    bg.lineStyle(1, 0x4488ff, 0.5);
+    bg.strokeRect(-160, -15, 320, 90);
+    this.kothPanel.add(bg);
+
+    const title = this.add.text(0, -10, "⛰ KING OF THE HILL", {
+      fontSize: "12px",
+      fontFamily: "monospace",
+      color: "#4488ff",
+      fontStyle: "bold",
+    }).setOrigin(0.5);
+    this.kothPanel.add(title);
+
+    this.kothControllerText = this.add.text(0, 8, "Contested", {
+      fontSize: "11px",
+      fontFamily: "monospace",
+      color: "#aaaaaa",
+    }).setOrigin(0.5);
+    this.kothPanel.add(this.kothControllerText);
+  }
+
+  private updateKothPanel(): void {
+    if (!this.receiver?.kothState) {
+      this.kothPanel.setVisible(false);
+      return;
+    }
+    this.kothPanel.setVisible(true);
+
+    const koth = this.receiver.kothState;
+
+    // Controller text
+    if (koth.controllerId) {
+      const p = this.receiver.players.find((pl) => pl.id === koth.controllerId);
+      this.kothControllerText.setText(`🏳 Controlled by: ${p?.name ?? "Unknown"}`).setColor("#88ff88");
+    } else {
+      this.kothControllerText.setText("⚔ Contested").setColor("#aaaaaa");
+    }
+
+    // Remove old timer texts
+    for (const t of this.kothTimerTexts) t.destroy();
+    this.kothTimerTexts = [];
+
+    // Show hold times for each player
+    let i = 0;
+    for (const player of this.receiver.players) {
+      if (player.isEliminated) continue;
+      const seconds = koth.holdTimes[player.id] ?? 0;
+      const pct = Math.min(seconds / koth.targetSeconds, 1);
+      const txt = this.add.text(-140, 24 + i * 14, `${player.name}: ${seconds}s / ${koth.targetSeconds}s (${Math.floor(pct * 100)}%)`, {
+        fontSize: "10px",
+        fontFamily: "monospace",
+        color: player.id === this.receiver.playerId ? "#88ff88" : "#aaaaaa",
+      });
+      this.kothPanel.add(txt);
+      this.kothTimerTexts.push(txt);
+      i++;
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Phase 4: Chat panel
+  // ══════════════════════════════════════════════════════════
+
+  private createChatPanel(_w: number, h: number): void {
+    this.chatPanel = this.add.container(8, h - 220).setDepth(1050);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.4);
+    bg.fillRect(0, 0, 280, 120);
+    this.chatPanel.add(bg);
+
+    // Chat prompt text
+    const prompt = this.add.text(4, 122, "Press Enter to chat", {
+      fontSize: "10px",
+      fontFamily: "monospace",
+      color: "#555555",
+    });
+    this.chatPanel.add(prompt);
+  }
+
+  private addChatMessage(playerName: string, message: string): void {
+    const y = this.chatMessages.length * 14;
+    const txt = this.add.text(4, y, `${playerName}: ${message}`, {
+      fontSize: "10px",
+      fontFamily: "monospace",
+      color: "#cccccc",
+      wordWrap: { width: 272 },
+    });
+    this.chatPanel.add(txt);
+    this.chatMessages.push(txt);
+
+    // Keep only last 8 messages
+    while (this.chatMessages.length > 8) {
+      const old = this.chatMessages.shift();
+      old?.destroy();
+    }
+    // Reposition remaining messages
+    for (let i = 0; i < this.chatMessages.length; i++) {
+      this.chatMessages[i].setY(i * 14);
+    }
+  }
+
+  private setupPhase4Callbacks(): void {
+    if (!this.receiver) return;
+
+    this.receiver.onKothUpdate = (holdTimes, controllerId) => {
+      if (this.receiver?.kothState) {
+        this.receiver.kothState.holdTimes = holdTimes;
+        this.receiver.kothState.controllerId = controllerId;
+      }
+      this.updateKothPanel();
+    };
+
+    this.receiver.onChat = (_playerId, playerName, message) => {
+      this.addChatMessage(playerName, message);
+      sfx.chatMessage();
+    };
+
+    this.receiver.onPlayerReconnected = (playerId) => {
+      const p = this.receiver!.players.find((pl) => pl.id === playerId);
+      this.showEventToast(`🔄 ${p?.name ?? "Player"} reconnected!`);
+    };
+
+    // Chat input via Enter key
+    this.input.keyboard?.on("keydown-ENTER", () => {
+      if (this.chatInputActive) return;
+      this.chatInputActive = true;
+      const msg = prompt("Chat message:");
+      this.chatInputActive = false;
+      if (msg && msg.trim().length > 0 && this.sender) {
+        this.sender.chat(msg.trim().substring(0, 200));
+      }
     });
   }
 

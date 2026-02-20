@@ -47,12 +47,24 @@ export class RoomManager {
     }
   }
 
-  getRoomList(): { id: string; players: number; maxPlayers: number; gameMode: GameMode }[] {
+  getRoomList(): { id: string; players: number; maxPlayers: number; gameMode: GameMode; started: boolean }[] {
     return Array.from(this.rooms.values()).map((r) => ({
       id: r.id,
       players: r.playerCount,
       maxPlayers: r.maxPlayers,
       gameMode: r.gameMode,
+      started: r.isStarted,
     }));
+  }
+
+  /** Find an available room with matching game mode that hasn't started */
+  findAvailableRoom(gameMode?: GameMode): Room | undefined {
+    for (const room of this.rooms.values()) {
+      if (room.isStarted) continue;
+      if (room.playerCount >= room.maxPlayers) continue;
+      if (gameMode && room.gameMode !== gameMode) continue;
+      return room;
+    }
+    return undefined;
   }
 }

@@ -100,6 +100,9 @@ export interface PlayerData {
   pollution: number;
   allyId?: number; // current alliance partner
   allyExpiresAt?: number; // tick when alliance ends
+  isSpectator?: boolean;
+  isDisconnected?: boolean;
+  disconnectedAtTick?: number;
 }
 
 export interface GameEvent {
@@ -122,7 +125,7 @@ export interface RoomInfo {
   id: string;
   name: string;
   hostId: number;
-  players: { id: number; name: string; ready: boolean }[];
+  players: { id: number; name: string; ready: boolean; teamId?: number }[];
   maxPlayers: number;
   gameMode: GameMode;
   isStarted: boolean;
@@ -136,4 +139,27 @@ export interface GameStateSnapshot {
   units: UnitData[];
   buildings: BuildingData[];
   mapSeed: number;
+  gameMode: GameMode;
+  teams?: TeamAssignment[];
+  kothState?: KothState;
+}
+
+// ── Team & Game Mode ──
+
+export interface TeamAssignment {
+  teamId: number;
+  playerIds: number[];
+  teamName: string;
+  teamColor: number;
+}
+
+export interface KothState {
+  controlPointX: number;
+  controlPointY: number;
+  controlPointRadius: number;
+  /** cumulative seconds each team/player has held the point */
+  holdTimes: Record<number, number>;
+  /** which player/team currently controls it (null=contested) */
+  controllerId: number | null;
+  targetSeconds: number;
 }

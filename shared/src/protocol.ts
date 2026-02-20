@@ -34,6 +34,10 @@ export enum ClientMessageType {
   SUPER_WEAPON = "super_weapon",
   DISTRESS_SIGNAL = "distress_signal",
   TUNNEL_MOVE = "tunnel_move",
+  SET_GAME_MODE = "set_game_mode",
+  SPECTATE = "spectate",
+  RECONNECT = "reconnect",
+  CHAT = "chat",
 }
 
 export type ClientMessage =
@@ -58,7 +62,11 @@ export type ClientMessage =
       y: number;
     }
   | { type: ClientMessageType.DISTRESS_SIGNAL }
-  | { type: ClientMessageType.TUNNEL_MOVE; unitIds: number[]; fromBunkerId: number; toBunkerId: number };
+  | { type: ClientMessageType.TUNNEL_MOVE; unitIds: number[]; fromBunkerId: number; toBunkerId: number }
+  | { type: ClientMessageType.SET_GAME_MODE; gameMode: GameMode }
+  | { type: ClientMessageType.SPECTATE; roomId: string; playerName: string }
+  | { type: ClientMessageType.RECONNECT; roomId: string; token: string }
+  | { type: ClientMessageType.CHAT; message: string };
 
 // ── Server → Client Messages ──
 
@@ -87,6 +95,11 @@ export enum ServerMessageType {
   DISTRESS_SIGNAL = "distress_signal",
   SUPER_WEAPON_FIRED = "super_weapon_fired",
   POLLUTION_UPDATE = "pollution_update",
+  KOTH_UPDATE = "koth_update",
+  TEAM_ASSIGNMENT = "team_assignment",
+  PLAYER_RECONNECTED = "player_reconnected",
+  RECONNECT_TOKEN = "reconnect_token",
+  CHAT = "chat",
 }
 
 export type StateChange =
@@ -100,7 +113,7 @@ export type ServerMessage =
   | { type: ServerMessageType.ROOM_LEFT }
   | {
       type: ServerMessageType.ROOM_UPDATE;
-      players: { id: number; name: string; ready: boolean }[];
+      players: { id: number; name: string; ready: boolean; teamId?: number }[];
     }
   | { type: ServerMessageType.GAME_STARTING; state: GameStateSnapshot }
   | { type: ServerMessageType.ERROR; message: string }
@@ -124,4 +137,9 @@ export type ServerMessage =
   | { type: ServerMessageType.ALLIANCE_BROKEN; player1Id: number; player2Id: number; reason: string }
   | { type: ServerMessageType.DISTRESS_SIGNAL; playerId: number; x: number; y: number }
   | { type: ServerMessageType.SUPER_WEAPON_FIRED; weaponType: SuperWeaponType; playerId: number; x: number; y: number }
-  | { type: ServerMessageType.POLLUTION_UPDATE; playerId: number; pollution: number };
+  | { type: ServerMessageType.POLLUTION_UPDATE; playerId: number; pollution: number }
+  | { type: ServerMessageType.KOTH_UPDATE; holdTimes: Record<number, number>; controllerId: number | null }
+  | { type: ServerMessageType.TEAM_ASSIGNMENT; teams: import("./types.js").TeamAssignment[] }
+  | { type: ServerMessageType.PLAYER_RECONNECTED; playerId: number; playerName: string }
+  | { type: ServerMessageType.RECONNECT_TOKEN; token: string }
+  | { type: ServerMessageType.CHAT; playerId: number; playerName: string; message: string };

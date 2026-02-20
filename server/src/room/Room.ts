@@ -11,11 +11,13 @@ import {
   UnitType,
   type ClientMessage,
   type ServerMessage,
+  type TeamAssignment,
+  type KothState,
 } from "@polymer/shared";
 import type { ServerWebSocket } from "bun";
 import { GameLoop } from "../game/GameLoop.js";
 import { GameMap } from "../game/Map.js";
-import { GameState } from "../game/GameState.js";
+import { GameState, type ServerUnit } from "../game/GameState.js";
 import { FogOfWar } from "../game/FogOfWar.js";
 import { Player } from "./Player.js";
 import { tickMovementSystem } from "../systems/MovementSystem.js";
@@ -31,15 +33,17 @@ import { PollutionSystem } from "../systems/PollutionSystem.js";
 import { SuperWeaponSystem } from "../systems/SuperWeaponSystem.js";
 import type { SocketData } from "../networking/MessageHandler.js";
 import { distance } from "@polymer/shared";
+import { SpatialHash } from "../utils/SpatialHash.js";
 
 const PLAYER_COLORS = [0xff0000, 0x0000ff, 0x00ff00, 0xffff00, 0xff00ff, 0x00ffff, 0xff8800, 0x8800ff];
 
 export class Room {
   readonly id: string;
-  readonly gameMode: GameMode;
+  gameMode: GameMode;
   readonly maxPlayers: number;
   hostId: number;
   players = new Map<number, Player>();
+  spectators = new Map<number, Player>();
   private nextPlayerId = 1;
   private gameState: GameState | null = null;
   private gameLoop: GameLoop | null = null;
@@ -49,7 +53,11 @@ export class Room {
   private eventSystem: EventSystem | null = null;
   private pollutionSystem: PollutionSystem | null = null;
   private superWeaponSystem: SuperWeaponSystem | null = null;
-  private isStarted = false;
+  private _isStarted = false;
+  private teams: TeamAssignment[] = [];
+  private kothState: KothState | null = null;
+  /** Map reconnect token → player to allow reconnect */
+  private reconnectTokens = new Map<string, Player>();
 
   constructor(id: string, gameMode: GameMode) {
     this.id = id;
@@ -60,6 +68,10 @@ export class Room {
 
   get playerCount(): number {
     return this.players.size;
+  }
+
+  get isStarted(): boolean {
+    return this._isStarted;
   }
 
   addPlayer(name: string, ws: ServerWebSocket<SocketData>): Player | null {
@@ -76,26 +88,86 @@ export class Room {
     ws.data.playerId = id;
     ws.data.roomId = this.id;
 
+    // Generate reconnect token
+    this.reconnectTokens.set(player.reconnectToken, player);
+
     // Notify others
     this.broadcastRoomUpdate();
 
     return player;
   }
 
+  /** Add a spectator (can join even after game starts) */
+  addSpectator(name: string, ws: ServerWebSocket<SocketData>): Player | null {
+    const id = this.nextPlayerId++;
+    const color = 0x888888;
+    const player = new Player(id, name, color, ws);
+    player.isSpectator = true;
+    this.spectators.set(id, player);
+
+    ws.data.playerId = id;
+    ws.data.roomId = this.id;
+
+    // If game is started, send them the current state
+    if (this.isStarted && this.gameState) {
+      const snapshot = this.gameState.toSnapshot();
+      snapshot.players = Array.from(this.players.values()).map((p) => p.toData());
+      sendMessage(ws, { type: ServerMessageType.GAME_STARTING, state: snapshot });
+    }
+
+    return player;
+  }
+
+  /** Attempt reconnect with token */
+  reconnectPlayer(token: string, ws: ServerWebSocket<SocketData>): Player | null {
+    const player = this.reconnectTokens.get(token);
+    if (!player || !player.isDisconnected) return null;
+
+    player.ws = ws;
+    player.isDisconnected = false;
+    player.disconnectedAtTick = 0;
+    ws.data.playerId = player.id;
+    ws.data.roomId = this.id;
+
+    // Send current game state
+    if (this.isStarted && this.gameState) {
+      const snapshot = this.gameState.toSnapshot();
+      snapshot.players = Array.from(this.players.values()).map((p) => p.toData());
+      if (this.teams.length > 0) snapshot.teams = this.teams;
+      if (this.kothState) snapshot.kothState = this.kothState;
+      sendMessage(ws, { type: ServerMessageType.GAME_STARTING, state: snapshot });
+    }
+
+    this.broadcastAll({
+      type: ServerMessageType.PLAYER_RECONNECTED,
+      playerId: player.id,
+      playerName: player.name,
+    });
+
+    console.log(`[Room ${this.id}] Player ${player.name} reconnected`);
+    return player;
+  }
+
   removePlayer(playerId: number): void {
+    // Check if it's a spectator
+    if (this.spectators.has(playerId)) {
+      this.spectators.delete(playerId);
+      return;
+    }
+
     const player = this.players.get(playerId);
     if (!player) return;
 
-    this.players.delete(playerId);
-
     if (this.isStarted) {
-      player.isEliminated = true;
-      this.broadcastAll({
-        type: ServerMessageType.PLAYER_ELIMINATED,
-        playerId,
-      });
-      this.checkWinCondition();
+      // Mark as disconnected — give them a reconnect window
+      player.isDisconnected = true;
+      player.disconnectedAtTick = this.gameState?.tick ?? 0;
+      player.ws = null;
+      // Don't eliminate yet — checkReconnectTimeout will handle it
     } else {
+      this.players.delete(playerId);
+      this.reconnectTokens.delete(player.reconnectToken);
+
       // New host
       if (this.hostId === playerId && this.players.size > 0) {
         this.hostId = this.players.keys().next().value!;
@@ -108,16 +180,34 @@ export class Room {
     if (this.isStarted || this.players.size < 1) return false;
 
     // Check all ready (or just host starts)
-    this.isStarted = true;
+    this._isStarted = true;
     const mapSeed = Date.now();
 
     this.gameMap = new GameMap(BALANCE.MAP_SIZE, BALANCE.MAP_SIZE, mapSeed);
     this.gameState = new GameState(mapSeed);
+    this.gameState.gameMode = this.gameMode;
     this.fogOfWar = new FogOfWar(BALANCE.MAP_SIZE);
     this.diplomacy = new DiplomacySystem();
     this.eventSystem = new EventSystem(0);
     this.pollutionSystem = new PollutionSystem();
     this.superWeaponSystem = new SuperWeaponSystem();
+
+    // Assign teams based on game mode
+    this.assignTeams();
+
+    // Initialize KOTH state
+    if (this.gameMode === GameMode.KING_OF_THE_HILL) {
+      const cx = Math.floor(BALANCE.MAP_SIZE / 2);
+      const cy = Math.floor(BALANCE.MAP_SIZE / 2);
+      this.kothState = {
+        controlPointX: cx,
+        controlPointY: cy,
+        controlPointRadius: 5,
+        holdTimes: {},
+        controllerId: null,
+        targetSeconds: BALANCE.KING_OF_HILL_TARGET,
+      };
+    }
 
     // Place HQs and starting units
     const spawns = this.gameMap.getSpawnPositions();
@@ -136,11 +226,23 @@ export class Room {
     // Send initial state
     const snapshot = this.gameState.toSnapshot();
     snapshot.players = Array.from(this.players.values()).map((p) => p.toData());
+    if (this.teams.length > 0) snapshot.teams = this.teams;
+    if (this.kothState) snapshot.kothState = this.kothState;
 
     this.broadcastAll({
       type: ServerMessageType.GAME_STARTING,
       state: snapshot,
     });
+
+    // Send reconnect tokens to each player
+    for (const player of this.players.values()) {
+      if (player.ws) {
+        sendMessage(player.ws, {
+          type: ServerMessageType.RECONNECT_TOKEN,
+          token: player.reconnectToken,
+        });
+      }
+    }
 
     // Start game loop
     this.gameLoop = new GameLoop(this.gameState, this.players, (state, players) => {
@@ -148,13 +250,71 @@ export class Room {
     });
     this.gameLoop.start();
 
-    console.log(`[Room ${this.id}] Game started with ${this.players.size} players`);
+    console.log(`[Room ${this.id}] Game started with ${this.players.size} players (${this.gameMode})`);
     return true;
   }
 
+  /** Assign teams based on game mode */
+  private assignTeams(): void {
+    const playerList = Array.from(this.players.values());
+    const TEAM_COLORS = [0xff4444, 0x4444ff, 0x44ff44, 0xffff44];
+    const TEAM_NAMES = ["Red Team", "Blue Team", "Green Team", "Yellow Team"];
+
+    switch (this.gameMode) {
+      case GameMode.TEAM_4V4: {
+        // 2 teams of up to 4
+        for (let i = 0; i < playerList.length; i++) {
+          playerList[i].teamId = i < Math.ceil(playerList.length / 2) ? 1 : 2;
+        }
+        this.teams = [
+          { teamId: 1, playerIds: playerList.filter(p => p.teamId === 1).map(p => p.id), teamName: TEAM_NAMES[0], teamColor: TEAM_COLORS[0] },
+          { teamId: 2, playerIds: playerList.filter(p => p.teamId === 2).map(p => p.id), teamName: TEAM_NAMES[1], teamColor: TEAM_COLORS[1] },
+        ];
+        break;
+      }
+      case GameMode.TEAM_2V2V2V2: {
+        // 4 teams of up to 2
+        for (let i = 0; i < playerList.length; i++) {
+          playerList[i].teamId = (i % 4) + 1;
+        }
+        this.teams = [];
+        for (let t = 1; t <= 4; t++) {
+          const members = playerList.filter(p => p.teamId === t);
+          if (members.length > 0) {
+            this.teams.push({
+              teamId: t,
+              playerIds: members.map(p => p.id),
+              teamName: TEAM_NAMES[t - 1],
+              teamColor: TEAM_COLORS[t - 1],
+            });
+          }
+        }
+        break;
+      }
+      default:
+        // FFA and KOTH: no teams (or each player is their own "team")
+        break;
+    }
+  }
+
   handleMessage(playerId: number, msg: ClientMessage): void {
-    const player = this.players.get(playerId);
-    if (!player || player.isEliminated) return;
+    const player = this.players.get(playerId) ?? this.spectators.get(playerId);
+    if (!player) return;
+
+    // Spectators can only chat
+    if (player.isSpectator) {
+      if (msg.type === ClientMessageType.CHAT) {
+        this.broadcastAll({
+          type: ServerMessageType.CHAT,
+          playerId: player.id,
+          playerName: player.name,
+          message: msg.message.slice(0, 200), // limit length
+        });
+      }
+      return;
+    }
+
+    if (player.isEliminated) return;
 
     switch (msg.type) {
       case ClientMessageType.SET_READY:
@@ -166,6 +326,22 @@ export class Room {
         if (playerId === this.hostId) {
           this.startGame();
         }
+        break;
+
+      case ClientMessageType.SET_GAME_MODE:
+        if (playerId === this.hostId && !this.isStarted) {
+          this.gameMode = msg.gameMode;
+          this.broadcastRoomUpdate();
+        }
+        break;
+
+      case ClientMessageType.CHAT:
+        this.broadcastAll({
+          type: ServerMessageType.CHAT,
+          playerId: player.id,
+          playerName: player.name,
+          message: msg.message.slice(0, 200),
+        });
         break;
 
       case ClientMessageType.MOVE:
@@ -447,7 +623,7 @@ export class Room {
       : undefined;
     tickMovementSystem(state, speedMultipliers, stormCheck);
 
-    // 2. Combat (with alliance checks)
+    // 2. Combat (with alliance checks + spatial hash for turret perf)
     const alliedPairs = new Set<string>();
     if (this.diplomacy) {
       for (const alliance of this.diplomacy.getAllAlliances()) {
@@ -458,7 +634,12 @@ export class Room {
         alliedPairs.add(key);
       }
     }
-    const combatEvents = tickCombatSystem(state, alliedPairs);
+    // Build spatial hash for unit proximity queries
+    const unitHash = new SpatialHash<ServerUnit>(10);
+    for (const unit of state.units.values()) {
+      unitHash.insert(unit);
+    }
+    const combatEvents = tickCombatSystem(state, alliedPairs, unitHash);
     for (const evt of combatEvents) {
       if (evt.type === "unit_died") {
         this.broadcastAll({ type: ServerMessageType.UNIT_DIED, unitId: evt.id });
@@ -652,6 +833,14 @@ export class Room {
         });
       }
     }
+
+    // 13. KOTH — King of the Hill control point tracking
+    if (this.kothState && state.tick % BALANCE.TICK_RATE === 0) {
+      this.tickKoth(state, players);
+    }
+
+    // 14. Reconnect timeout — eliminate disconnected players after RECONNECT_WINDOW
+    this.tickReconnectTimeout(state, players);
   }
 
   /** Resource Processor capture: enemy units near undefended processor can capture it (§4.2) */
@@ -709,6 +898,9 @@ export class Room {
   private checkWinCondition(): void {
     if (!this.gameState) return;
 
+    // KOTH: win condition handled in tickKoth()
+    if (this.gameMode === GameMode.KING_OF_THE_HILL && this.kothState) return;
+
     // Check which players still have HQs
     const playersWithHQ = new Set<number>();
     for (const building of this.gameState.buildings.values()) {
@@ -728,16 +920,131 @@ export class Room {
       }
     }
 
-    // Check for winner
-    const alive = Array.from(this.players.values()).filter((p) => !p.isEliminated);
-    if (alive.length === 1) {
+    // Check for winner based on game mode
+    if (this.gameMode === GameMode.TEAM_4V4 || this.gameMode === GameMode.TEAM_2V2V2V2) {
+      this.checkTeamWinCondition();
+    } else {
+      // FFA: last player standing
+      const alive = Array.from(this.players.values()).filter((p) => !p.isEliminated);
+      if (alive.length === 1) {
+        this.broadcastAll({
+          type: ServerMessageType.GAME_OVER,
+          winnerId: alive[0].id,
+        });
+        this.gameLoop?.stop();
+      } else if (alive.length === 0) {
+        this.gameLoop?.stop();
+      }
+    }
+  }
+
+  private checkTeamWinCondition(): void {
+    // In team modes, a team wins when all other teams are eliminated
+    const teamsAlive = new Set<number>();
+    for (const player of this.players.values()) {
+      if (!player.isEliminated && player.teamId) {
+        teamsAlive.add(player.teamId);
+      }
+    }
+
+    if (teamsAlive.size === 1) {
+      const winningTeamId = teamsAlive.values().next().value!;
+      // Winner is the first alive player on the winning team
+      const winner = Array.from(this.players.values()).find(
+        (p) => p.teamId === winningTeamId && !p.isEliminated,
+      );
+      if (winner) {
+        this.broadcastAll({
+          type: ServerMessageType.GAME_OVER,
+          winnerId: winner.id,
+        });
+        this.gameLoop?.stop();
+      }
+    } else if (teamsAlive.size === 0) {
+      this.gameLoop?.stop();
+    }
+  }
+
+  /** King of the Hill: check who controls center, update hold times */
+  private tickKoth(state: GameState, _players: Map<number, Player>): void {
+    if (!this.kothState) return;
+
+    const { controlPointX: cpx, controlPointY: cpy, controlPointRadius: r } = this.kothState;
+    const r2 = r * r;
+
+    // Count units per player near the control point
+    const unitsNearCP = new Map<number, number>();
+    for (const unit of state.units.values()) {
+      const dx = unit.x - cpx;
+      const dy = unit.y - cpy;
+      if (dx * dx + dy * dy <= r2) {
+        unitsNearCP.set(unit.ownerId, (unitsNearCP.get(unit.ownerId) ?? 0) + 1);
+      }
+    }
+
+    // Determine controller: only one player/team can control at a time
+    let controllerId: number | null = null;
+    let maxUnits = 0;
+    let contested = false;
+    for (const [pid, count] of unitsNearCP) {
+      if (pid === 0) continue; // mutants
+      if (count > maxUnits) {
+        maxUnits = count;
+        controllerId = pid;
+        contested = false;
+      } else if (count === maxUnits) {
+        contested = true;
+      }
+    }
+
+    if (contested || maxUnits === 0) {
+      this.kothState.controllerId = null;
+    } else {
+      this.kothState.controllerId = controllerId;
+      if (controllerId !== null) {
+        this.kothState.holdTimes[controllerId] =
+          (this.kothState.holdTimes[controllerId] ?? 0) + 1; // 1 second per tick call
+      }
+    }
+
+    // Broadcast KOTH update every 5 seconds
+    if (state.tick % (BALANCE.TICK_RATE * 5) === 0) {
       this.broadcastAll({
-        type: ServerMessageType.GAME_OVER,
-        winnerId: alive[0].id,
+        type: ServerMessageType.KOTH_UPDATE,
+        holdTimes: { ...this.kothState.holdTimes },
+        controllerId: this.kothState.controllerId,
       });
-      this.gameLoop?.stop();
-    } else if (alive.length === 0) {
-      this.gameLoop?.stop();
+    }
+
+    // Check if any player reached the target
+    for (const [pid, seconds] of Object.entries(this.kothState.holdTimes)) {
+      if (seconds >= this.kothState.targetSeconds) {
+        this.broadcastAll({
+          type: ServerMessageType.GAME_OVER,
+          winnerId: Number(pid),
+        });
+        this.gameLoop?.stop();
+        return;
+      }
+    }
+  }
+
+  /** Eliminate disconnected players after RECONNECT_WINDOW expires */
+  private tickReconnectTimeout(state: GameState, _players: Map<number, Player>): void {
+    if (state.tick % BALANCE.TICK_RATE !== 0) return; // check every second
+
+    const timeoutTicks = BALANCE.RECONNECT_WINDOW * BALANCE.TICK_RATE;
+    for (const player of this.players.values()) {
+      if (player.isDisconnected && !player.isEliminated) {
+        if (state.tick - player.disconnectedAtTick >= timeoutTicks) {
+          player.isEliminated = true;
+          this.broadcastAll({
+            type: ServerMessageType.PLAYER_ELIMINATED,
+            playerId: player.id,
+          });
+          this.checkWinCondition();
+        }
+      }
     }
   }
 
@@ -748,15 +1055,20 @@ export class Room {
         id: p.id,
         name: p.name,
         ready: p.isReady,
+        teamId: p.teamId,
       })),
     });
   }
 
   private broadcastAll(message: ServerMessage): void {
-    broadcastMessage(
-      Array.from(this.players.values()).map((p) => p.ws),
-      message,
-    );
+    const sockets = Array.from(this.players.values())
+      .filter((p) => !p.isDisconnected)
+      .map((p) => p.ws);
+    // Also send to spectators
+    for (const spectator of this.spectators.values()) {
+      if (spectator.ws) sockets.push(spectator.ws);
+    }
+    broadcastMessage(sockets, message);
   }
 
   destroy(): void {

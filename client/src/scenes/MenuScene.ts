@@ -7,6 +7,7 @@ import { GameMode } from "@polymer/shared";
 import { Socket } from "../networking/Socket.js";
 import { CommandSender } from "../networking/CommandSender.js";
 import { StateReceiver } from "../networking/StateReceiver.js";
+import { sfx } from "../audio/SFXManager.js";
 
 const enum LobbyState {
   DISCONNECTED,
@@ -27,6 +28,21 @@ export class MenuScene extends Phaser.Scene {
   private roomId = "";
   private isHost = false;
   private isReady = false;
+  private selectedGameMode = GameMode.FFA;
+
+  // Game mode labels
+  private static readonly MODE_LABELS: Record<string, string> = {
+    [GameMode.FFA]: "Free For All",
+    [GameMode.TEAM_4V4]: "4 vs 4",
+    [GameMode.TEAM_2V2V2V2]: "2v2v2v2",
+    [GameMode.KING_OF_THE_HILL]: "King of the Hill",
+  };
+  private static readonly MODE_ORDER = [
+    GameMode.FFA,
+    GameMode.TEAM_4V4,
+    GameMode.TEAM_2V2V2V2,
+    GameMode.KING_OF_THE_HILL,
+  ];
 
   // UI elements
   private statusText!: Phaser.GameObjects.Text;
@@ -37,10 +53,13 @@ export class MenuScene extends Phaser.Scene {
   // Button references so we can show/hide
   private createBtn!: Phaser.GameObjects.Container;
   private joinBtn!: Phaser.GameObjects.Container;
+  private spectateBtn!: Phaser.GameObjects.Container;
   private readyBtn!: Phaser.GameObjects.Container;
   private startBtn!: Phaser.GameObjects.Container;
   private leaveBtn!: Phaser.GameObjects.Container;
   private changeNameBtn!: Phaser.GameObjects.Container;
+  private gameModeBtn!: Phaser.GameObjects.Container;
+  private gameModeLabel!: Phaser.GameObjects.Text;
 
   // Animated background particles
   private particles: { x: number; y: number; vx: number; vy: number; size: number; alpha: number }[] = [];
@@ -145,18 +164,33 @@ export class MenuScene extends Phaser.Scene {
     this.createBtn = this.createMenuButton(cx - 85, 240, "CREATE GAME", 150, () => this.createGame());
     this.joinBtn = this.createMenuButton(cx + 85, 240, "JOIN GAME", 150, () => this.joinGame());
 
+    // ── Game mode selector (shown before create) ──
+    this.gameModeLabel = this.add
+      .text(cx, 280, `Mode: ${MenuScene.MODE_LABELS[this.selectedGameMode]}`, {
+        fontSize: "12px",
+        fontFamily: "monospace",
+        color: "#aaffaa",
+      })
+      .setOrigin(0.5)
+      .setDepth(1);
+
+    this.gameModeBtn = this.createMenuButton(cx, 304, "◀ CHANGE MODE ▶", 170, () => this.cycleGameMode());
+
+    // ── Spectate button ──
+    this.spectateBtn = this.createMenuButton(cx, 340, "👁 SPECTATE", 150, () => this.spectateGame());
+
     // ── In-room buttons (hidden initially) ──
-    this.readyBtn = this.createMenuButton(cx - 90, 260, "✓ READY", 120, () => this.toggleReady());
+    this.readyBtn = this.createMenuButton(cx - 90, 280, "✓ READY", 120, () => this.toggleReady());
     this.readyBtn.setVisible(false);
 
-    this.startBtn = this.createMenuButton(cx + 90, 260, "▶ START", 120, () => this.startGame());
+    this.startBtn = this.createMenuButton(cx + 90, 280, "▶ START", 120, () => this.startGame());
     this.startBtn.setVisible(false);
 
-    this.leaveBtn = this.createMenuButton(cx, 300, "✕ LEAVE ROOM", 140, () => this.leaveRoom());
+    this.leaveBtn = this.createMenuButton(cx, 320, "✕ LEAVE ROOM", 140, () => this.leaveRoom());
     this.leaveBtn.setVisible(false);
 
     // ── Player list ──
-    this.playerListContainer = this.add.container(cx - 140, 340).setDepth(1);
+    this.playerListContainer = this.add.container(cx - 140, 360).setDepth(1);
 
     // Connect to server
     this.connectToServer();
@@ -195,6 +229,8 @@ export class MenuScene extends Phaser.Scene {
     this.receiver.onGameStart = (state) => {
       this.lobbyState = LobbyState.STARTING;
       this.statusText.setText("🚀 Game starting...");
+      sfx.resume();
+      sfx.gameStart();
 
       // Brief delay for dramatic effect
       this.time.delayedCall(300, () => {
@@ -263,7 +299,7 @@ export class MenuScene extends Phaser.Scene {
 
   private createGame(): void {
     if (!this.socket.isConnected) return;
-    this.sender.createRoom(this.playerName, GameMode.FFA);
+    this.sender.createRoom(this.playerName, this.selectedGameMode);
     this.statusText.setText("⏳ Creating room...");
     this.statusText.setColor("#ffff00");
   }
@@ -275,6 +311,22 @@ export class MenuScene extends Phaser.Scene {
     this.sender.joinRoom(roomId.trim().toUpperCase(), this.playerName);
     this.statusText.setText(`⏳ Joining room ${roomId.toUpperCase()}...`);
     this.statusText.setColor("#ffff00");
+  }
+
+  private spectateGame(): void {
+    if (!this.socket.isConnected) return;
+    const roomId = prompt("Enter Room ID to spectate:");
+    if (!roomId || roomId.trim().length === 0) return;
+    this.sender.spectate(roomId.trim().toUpperCase(), this.playerName);
+    this.statusText.setText(`⏳ Spectating room ${roomId.toUpperCase()}...`);
+    this.statusText.setColor("#ffff00");
+  }
+
+  private cycleGameMode(): void {
+    const modes = MenuScene.MODE_ORDER;
+    const idx = modes.indexOf(this.selectedGameMode);
+    this.selectedGameMode = modes[(idx + 1) % modes.length];
+    this.gameModeLabel.setText(`Mode: ${MenuScene.MODE_LABELS[this.selectedGameMode]}`);
   }
 
   private toggleReady(): void {
@@ -310,6 +362,9 @@ export class MenuScene extends Phaser.Scene {
     // Toggle button visibility
     this.createBtn.setVisible(false);
     this.joinBtn.setVisible(false);
+    this.spectateBtn.setVisible(false);
+    this.gameModeBtn.setVisible(false);
+    this.gameModeLabel.setVisible(false);
     this.readyBtn.setVisible(true);
     this.startBtn.setVisible(this.isHost);
     this.leaveBtn.setVisible(true);
@@ -330,6 +385,9 @@ export class MenuScene extends Phaser.Scene {
 
     this.createBtn.setVisible(true);
     this.joinBtn.setVisible(true);
+    this.spectateBtn.setVisible(true);
+    this.gameModeBtn.setVisible(true);
+    this.gameModeLabel.setVisible(true);
     this.readyBtn.setVisible(false);
     this.startBtn.setVisible(false);
     this.leaveBtn.setVisible(false);
@@ -348,7 +406,7 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
-  private updatePlayerList(players: { id: number; name: string; ready: boolean }[]): void {
+  private updatePlayerList(players: { id: number; name: string; ready: boolean; teamId?: number }[]): void {
     this.playerListContainer.removeAll(true);
 
     // Header

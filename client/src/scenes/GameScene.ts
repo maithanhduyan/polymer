@@ -18,6 +18,8 @@ import type { StateReceiver } from "../networking/StateReceiver.js";
 import { GAME_CONFIG } from "../config.js";
 import { ClientFogOfWar } from "../rendering/FogRenderer.js";
 import { Interpolator } from "../networking/Interpolation.js";
+import { VFXManager } from "../rendering/VFX.js";
+import { sfx } from "../audio/SFXManager.js";
 
 interface SceneData {
   socket: Socket;
@@ -76,6 +78,9 @@ export class GameScene extends Phaser.Scene {
 
   // Ctrl-Groups (Ctrl+1..9 to assign, 1..9 to recall)
   controlGroups = new Map<number, number[]>();
+
+  // VFX
+  private vfx!: VFXManager;
 
   constructor() {
     super({ key: "GameScene" });
@@ -140,17 +145,53 @@ export class GameScene extends Phaser.Scene {
     // Selection & commands
     this.setupInput();
 
+    // VFX system
+    this.vfx = new VFXManager(this);
+
+    // Resume audio context on first interaction
+    sfx.resume();
+
     // Server event callbacks
     this.receiver.onUnitSpawned = (unit) => {
       this.createUnitVisual(unit);
       this.interpolator.setImmediate(unit.id, unit.x, unit.y);
+      if (unit.ownerId === this.receiver.playerId) sfx.unitSpawned();
     };
     this.receiver.onUnitDied = (id) => {
+      // Explosion VFX at unit position
+      const visual = this.unitVisuals.get(id);
+      if (visual) {
+        this.vfx.explosion(visual.container.x, visual.container.y, 0xff6600, 10);
+      }
+      sfx.explosion();
       this.removeUnitVisual(id);
       this.interpolator.remove(id);
     };
-    this.receiver.onBuildingPlaced = (b) => this.createBuildingVisual(b);
-    this.receiver.onBuildingDestroyed = (id) => this.removeBuildingVisual(id);
+    this.receiver.onBuildingPlaced = (b) => {
+      this.createBuildingVisual(b);
+      if (b.ownerId === this.receiver.playerId) sfx.build();
+    };
+    this.receiver.onBuildingDestroyed = (id) => {
+      // Large explosion VFX at building position
+      const visual = this.buildingVisuals.get(id);
+      if (visual) {
+        this.vfx.explosion(visual.container.x, visual.container.y, 0xff3300, 25);
+      }
+      sfx.explosion();
+      this.removeBuildingVisual(id);
+    };
+
+    // Super weapon & event VFX callbacks
+    this.receiver.onSuperWeaponFired = (weaponType, _playerId, x, y) => {
+      const ts = GAME_CONFIG.TILE_SIZE;
+      this.vfx.superWeaponImpact(x * ts, y * ts, weaponType);
+      sfx.bigExplosion();
+    };
+    this.receiver.onEventTriggered = (event) => {
+      const cam = this.cameras.main;
+      this.vfx.gameEvent(event, cam.scrollX, cam.scrollY, cam.width, cam.height);
+      sfx.eventWarning();
+    };
     this.receiver.onStateDelta = (changes) => {
       for (const change of changes) {
         if (change.entity === "unit" && change.changes.x !== undefined && change.changes.y !== undefined) {
@@ -160,6 +201,7 @@ export class GameScene extends Phaser.Scene {
     };
     this.receiver.onGameOver = (winnerId) => {
       const won = winnerId === this.receiver.playerId;
+      if (won) sfx.victory(); else sfx.defeat();
       this.scene.launch("HUDScene", { gameOver: true, won });
     };
 
@@ -247,6 +289,9 @@ export class GameScene extends Phaser.Scene {
     if (this.game.getFrame() % 6 === 0) {
       this.fog.update(this.receiver.playerId, this.receiver.units, this.receiver.buildings);
     }
+
+    // Update VFX particles
+    this.vfx.update();
   }
 
   // ── Build placement ──

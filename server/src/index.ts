@@ -109,6 +109,40 @@ const server = Bun.serve<SocketData>({
           break;
         }
 
+        case ClientMessageType.SPECTATE: {
+          const room = roomManager.getRoom(msg.roomId);
+          if (!room) {
+            sendMessage(ws, { type: ServerMessageType.ERROR, message: "Room not found" });
+            return;
+          }
+          room.addSpectator(msg.playerName, ws);
+          sendMessage(ws, {
+            type: ServerMessageType.ROOM_JOINED,
+            roomId: room.id,
+            playerId: 0, // spectators have no player id
+          });
+          break;
+        }
+
+        case ClientMessageType.RECONNECT: {
+          const room = roomManager.getRoom(msg.roomId);
+          if (!room) {
+            sendMessage(ws, { type: ServerMessageType.ERROR, message: "Room not found" });
+            return;
+          }
+          const reconnected = room.reconnectPlayer(msg.token, ws);
+          if (!reconnected) {
+            sendMessage(ws, { type: ServerMessageType.ERROR, message: "Reconnect failed: invalid token or timeout" });
+            return;
+          }
+          sendMessage(ws, {
+            type: ServerMessageType.ROOM_JOINED,
+            roomId: room.id,
+            playerId: reconnected.id,
+          });
+          break;
+        }
+
         default: {
           // Forward gameplay commands to room
           if (ws.data.roomId) {

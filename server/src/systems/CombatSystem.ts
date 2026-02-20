@@ -5,6 +5,7 @@
 import { BALANCE, BuildingType, UnitType } from "@polymer/shared";
 import type { GameState, ServerUnit } from "../game/GameState.js";
 import { distance } from "@polymer/shared";
+import type { SpatialHash } from "../utils/SpatialHash.js";
 
 /** Get DPS for a unit type from balance constants */
 function getUnitDps(type: UnitType): number {
@@ -28,6 +29,7 @@ const BOMBER_BLAST_RADIUS = 3;
 export function tickCombatSystem(
   state: GameState,
   alliedPairs?: Set<string>,
+  unitSpatialHash?: SpatialHash<ServerUnit>,
 ): CombatEvent[] {
   const events: CombatEvent[] = [];
   const damagePerTick = 1 / BALANCE.TICK_RATE; // DPS → damage per tick
@@ -158,11 +160,15 @@ export function tickCombatSystem(
       continue;
     }
 
-    // Find nearest enemy unit in range
+    // Find nearest enemy unit in range (use spatial hash if available)
     let nearest: ServerUnit | null = null;
     let nearestDist = turretRange + 0.5;
 
-    for (const unit of state.units.values()) {
+    const candidates = unitSpatialHash
+      ? unitSpatialHash.queryRadius(building, turretRange + 0.5)
+      : Array.from(state.units.values());
+
+    for (const unit of candidates) {
       if (unit.ownerId === building.ownerId) continue;
       // Skip allied units
       if (areAllied(building.ownerId, unit.ownerId)) continue;

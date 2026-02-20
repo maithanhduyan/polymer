@@ -72,4 +72,20 @@ export class CommandSender {
   tunnelMove(unitIds: number[], fromBunkerId: number, toBunkerId: number): void {
     this.socket.send({ type: ClientMessageType.TUNNEL_MOVE, unitIds, fromBunkerId, toBunkerId });
   }
+
+  setGameMode(gameMode: GameMode): void {
+    this.socket.send({ type: ClientMessageType.SET_GAME_MODE, gameMode });
+  }
+
+  spectate(roomId: string, playerName: string): void {
+    this.socket.send({ type: ClientMessageType.SPECTATE, roomId, playerName });
+  }
+
+  reconnect(roomId: string, token: string): void {
+    this.socket.send({ type: ClientMessageType.RECONNECT, roomId, token });
+  }
+
+  chat(message: string): void {
+    this.socket.send({ type: ClientMessageType.CHAT, message });
+  }
 }

@@ -22,10 +22,12 @@ export type {
   BuildingData,
   GameEvent,
   GameStateSnapshot,
+  KothState,
   PlayerData,
   PlayerResources,
   Position,
   RoomInfo,
+  TeamAssignment,
   UnitData,
 } from "./types.js";
 export {

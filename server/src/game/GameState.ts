@@ -5,6 +5,7 @@
 import {
   type BuildingData,
   BuildingType,
+  GameMode,
   type GameStateSnapshot,
   type UnitData,
   UnitType,
@@ -30,6 +31,7 @@ export interface ServerBuilding extends BuildingData {
 export class GameState {
   tick = 0;
   mapSeed: number;
+  gameMode: GameMode = GameMode.FFA;
   units = new Map<number, ServerUnit>();
   buildings = new Map<number, ServerBuilding>();
 
@@ -106,6 +108,7 @@ export class GameState {
         isConstructing: b.isConstructing,
       })),
       mapSeed: this.mapSeed,
+      gameMode: this.gameMode,
     };
   }
 }

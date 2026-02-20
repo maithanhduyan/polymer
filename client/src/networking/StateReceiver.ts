@@ -7,9 +7,11 @@ import {
   type AllianceData,
   type GameEvent,
   type GameStateSnapshot,
+  type KothState,
   type ServerMessage,
   type StateChange,
   type SuperWeaponType,
+  type TeamAssignment,
   type UnitData,
   type BuildingData,
   type PlayerData,
@@ -30,6 +32,9 @@ export class StateReceiver {
   winnerId = 0;
   pollution = 0;
   alliance: AllianceData | null = null;
+  reconnectToken = "";
+  teams: TeamAssignment[] = [];
+  kothState: KothState | null = null;
 
   // Callbacks
   onGameStart?: (state: GameStateSnapshot) => void;
@@ -39,7 +44,7 @@ export class StateReceiver {
   onBuildingDestroyed?: (buildingId: number) => void;
   onStateDelta?: (changes: StateChange[]) => void;
   onGameOver?: (winnerId: number) => void;
-  onRoomUpdate?: (players: { id: number; name: string; ready: boolean }[]) => void;
+  onRoomUpdate?: (players: { id: number; name: string; ready: boolean; teamId?: number }[]) => void;
   onError?: (message: string) => void;
   onAllianceFormed?: (alliance: AllianceData) => void;
   onAllianceBroken?: (player1Id: number, player2Id: number, reason: string) => void;
@@ -47,6 +52,10 @@ export class StateReceiver {
   onEventTriggered?: (event: GameEvent) => void;
   onSuperWeaponFired?: (weaponType: SuperWeaponType, playerId: number, x: number, y: number) => void;
   onPollutionUpdate?: (pollution: number) => void;
+  onKothUpdate?: (holdTimes: Record<number, number>, controllerId: number | null) => void;
+  onTeamAssignment?: (teams: TeamAssignment[]) => void;
+  onPlayerReconnected?: (playerId: number) => void;
+  onChat?: (playerId: number, playerName: string, message: string) => void;
 
   constructor(socket: Socket) {
     socket.onMessage((msg) => this.handleMessage(msg));
@@ -147,6 +156,31 @@ export class StateReceiver {
         this.onGameOver?.(msg.winnerId);
         break;
 
+      case ServerMessageType.KOTH_UPDATE:
+        if (this.kothState) {
+          this.kothState.holdTimes = msg.holdTimes;
+          this.kothState.controllerId = msg.controllerId;
+        }
+        this.onKothUpdate?.(msg.holdTimes, msg.controllerId);
+        break;
+
+      case ServerMessageType.TEAM_ASSIGNMENT:
+        this.teams = msg.teams;
+        this.onTeamAssignment?.(msg.teams);
+        break;
+
+      case ServerMessageType.PLAYER_RECONNECTED:
+        this.onPlayerReconnected?.(msg.playerId);
+        break;
+
+      case ServerMessageType.RECONNECT_TOKEN:
+        this.reconnectToken = msg.token;
+        break;
+
+      case ServerMessageType.CHAT:
+        this.onChat?.(msg.playerId, msg.playerName, msg.message);
+        break;
+
       case ServerMessageType.ERROR:
         console.error("[Server Error]", msg.message);
         this.onError?.(msg.message);
@@ -161,6 +195,9 @@ export class StateReceiver {
     for (const u of state.units) this.units.set(u.id, u);
     this.buildings.clear();
     for (const b of state.buildings) this.buildings.set(b.id, b);
+
+    if (state.teams) this.teams = state.teams;
+    if (state.kothState) this.kothState = state.kothState;
 
     const me = state.players.find((p) => p.id === this.playerId);
     if (me) {
