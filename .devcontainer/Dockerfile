@@ -83,10 +83,11 @@ ENV BUN_INSTALL="/home/${USERNAME}/.bun"
 ENV PATH="${BUN_INSTALL}/bin:${PATH}"
 
 # ─── Node.js compatibility ───────────────────────────────────────────
-# Global npm tools (tsc, biome) use #!/usr/bin/env node shebang.
-# Bun is Node-compatible but doesn't always ship a `node` binary.
-# Symlink ensures shebangs resolve correctly.
-RUN sudo ln -sf ${BUN_INSTALL}/bin/bun /usr/local/bin/node
+# Playwright and other tools require a real Node.js with npx.
+# Install Node.js LTS via NodeSource.
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - \
+    && sudo apt-get install -y --no-install-recommends nodejs \
+    && sudo rm -rf /var/lib/apt/lists/*
 
 # ─── Global Bun tools ───────────────────────────────────────────────
 # Pre-install commonly needed global tools so agents don't wait

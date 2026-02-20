@@ -225,9 +225,12 @@ export class MenuScene extends Phaser.Scene {
         this.enterRoomUI();
       } else if (msg.type === "room_joined") {
         const m = msg as { type: string; roomId: string; playerId: number };
-        this.roomId = m.roomId;
-        this.isHost = false;
-        this.enterRoomUI();
+        if (!this.roomId) {
+          // Only for JOIN_ROOM flow (not CREATE_ROOM which already set roomId)
+          this.roomId = m.roomId;
+          this.isHost = false;
+          this.enterRoomUI();
+        }
       } else if (msg.type === "room_left") {
         this.exitRoomUI();
       }

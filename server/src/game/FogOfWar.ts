@@ -54,10 +54,12 @@ export class FogOfWar {
     const grid = this.visibility.get(playerId);
     if (!grid) return;
 
-    const minX = Math.max(0, cx - radius);
-    const maxX = Math.min(this.mapSize - 1, cx + radius);
-    const minY = Math.max(0, cy - radius);
-    const maxY = Math.min(this.mapSize - 1, cy + radius);
+    const icx = Math.floor(cx);
+    const icy = Math.floor(cy);
+    const minX = Math.max(0, icx - radius);
+    const maxX = Math.min(this.mapSize - 1, icx + radius);
+    const minY = Math.max(0, icy - radius);
+    const maxY = Math.min(this.mapSize - 1, icy + radius);
     const r2 = radius * radius;
 
     for (let y = minY; y <= maxY; y++) {
@@ -73,7 +75,9 @@ export class FogOfWar {
   isVisible(playerId: number, x: number, y: number): boolean {
     const grid = this.visibility.get(playerId);
     if (!grid) return false;
-    if (x < 0 || x >= this.mapSize || y < 0 || y >= this.mapSize) return false;
-    return grid[y][x];
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    if (ix < 0 || ix >= this.mapSize || iy < 0 || iy >= this.mapSize) return false;
+    return grid[iy][ix];
   }
 }

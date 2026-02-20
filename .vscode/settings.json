@@ -15,7 +15,7 @@
   "files.insertFinalNewline": true,
   "chat.agent.maxRequests": 500000,
   "chat.tools.terminal.autoApprove": {
-  
+    "curl": true,
     "bun": true,
     "/^node scripts/format-quotes\\.mjs$/": {
       "approve": true,
