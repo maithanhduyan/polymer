@@ -28,6 +28,11 @@ You are the **Asset Creator** for the Polymer Wars game project. You produce all
 - §6 (Map — tileset requirements)
 - §8 (Special Mechanics — visual effects for events, pollution, super weapons)
 
+**ALWAYS** read `docs/conversations/phase-N.md` for the current phase to check for:
+- Asset requests from `@FrontendDev`
+- Design changes from `@GameDesigner` affecting art requirements
+- Feedback from `@Tester` on visual issues
+
 ## Art Direction
 
 ### Style Guide
@@ -99,3 +104,6 @@ Maintain `docs/logs/asset-creator/phase-N.md` with completed assets and style de
 6. **8 player colors** must be clearly distinguishable
 7. Placeholder assets acceptable in Phase 1 — polish in Phase 4
 8. **ALWAYS** maintain your activity log in `docs/logs/asset-creator/`
+9. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
+10. **ALWAYS** write to `docs/conversations/phase-N.md` with `Implementation-Done` tag when delivering assets — tag `@FrontendDev` for integration
+11. **Respond to asset requests** from `@FrontendDev` posted in conversation log

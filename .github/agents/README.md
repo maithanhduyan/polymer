@@ -129,8 +129,32 @@ The Super Agent exists to enforce this. All other agents operate under its gover
 
 ### Communication Between Agents
 
+#### Conversation Protocol (Primary Inter-Agent Communication)
+
+All agents communicate through **structured conversation logs** in `docs/conversations/`.
+This is the primary mechanism for inter-agent coordination. See `docs/conversations/PROTOCOL.md` for full details.
+
+**Every agent MUST**:
+1. **Read** `docs/conversations/phase-N.md` before starting any new task
+2. **Write** a conversation message when their work affects another agent
+3. **Respond** to messages addressed to them
+
+**Message format**:
+```
+### [YYYY-MM-DD HH:mm] @SenderAgent → @TargetAgent | Tag
+**Subject**: Brief summary
+Content with file paths, decisions, references.
+**Action Required**: [None / Please review / Please implement / Please fix / Please respond]
+---
+```
+
+**Tags**: `API-Change`, `Bug-Report`, `Bug-Fix`, `Spec-Ready`, `Implementation-Done`, `Design-Change`, `Blocker`, `Question`, `Answer`, `Review-Request`, `Decision`, `Dependency`, `Phase-Gate`
+
+#### Channel Matrix
+
 | From | To | Channel | Content |
 |---|---|---|---|
+| Any → Any | `docs/conversations/phase-N.md` | **Inter-agent messages (PRIMARY)** |
 | Super Agent → All | `.github/agents/` edits | Prompt adjustments, governance decisions |
 | Super Agent → PM | `docs/logs/super-agent/` | Phase gate approval/rejection |
 | PM → All | GitHub Issues | Task assignments, priorities |
@@ -164,6 +188,9 @@ All agents log their work in `docs/` for Super Agent oversight:
 
 ```
 docs/
+├── conversations/                   # Inter-agent communication (MANDATORY)
+│   ├── PROTOCOL.md                  # Message format & rules
+│   └── phase-N.md                   # Conversation log per phase
 ├── reports/                         # PM phase reports (Super Agent reviews)
 │   └── phase-N-report.md
 ├── issues/                          # Tracked issues and blockers
@@ -190,14 +217,17 @@ docs/
 ```
 1. Read README.md (the entire file)
 2. Read your agent definition in .github/agents/[your-role].md
-3. Initialize your activity log in docs/logs/{your-role}/phase-N.md
-4. Check current GitHub Issues for your assignments
-5. Check the current development phase (which milestone is active)
-6. Implement your deliverables for the current phase
-7. Update your activity log with progress, decisions, blockers
-8. Create PRs referencing the issue numbers
-9. Wait for Tester validation + PM approval
-10. Move to next task
+3. Read docs/conversations/PROTOCOL.md (communication rules)
+4. Read docs/conversations/phase-N.md (check messages addressed to you)
+5. Initialize your activity log in docs/logs/{your-role}/phase-N.md
+6. Check current GitHub Issues for your assignments
+7. Check the current development phase (which milestone is active)
+8. Implement your deliverables for the current phase
+9. Write conversation messages when your work affects other agents
+10. Update your activity log with progress, decisions, blockers
+11. Create PRs referencing the issue numbers
+12. Wait for Tester validation + PM approval
+13. Move to next task
 ```
 
 ## Rules for All Agents
@@ -212,3 +242,6 @@ docs/
 8. **ALWAYS maintain your activity log** in `docs/logs/{your-role}/phase-N.md`
 9. **Only the Super Agent edits agent prompts** — never modify `.github/agents/` files yourself
 10. **All work serves one goal** — produce high-quality software for end users
+11. **READ `docs/conversations/phase-N.md` BEFORE starting any task** — check for messages to you
+12. **WRITE to `docs/conversations/phase-N.md`** when your work affects another agent (see `docs/conversations/PROTOCOL.md`)
+13. **RESPOND to conversation messages addressed to you** — silence breaks coordination

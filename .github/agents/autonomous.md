@@ -56,7 +56,8 @@ You are **not** a passive coordinator — you are an **active executor**. When t
 | 2 | `docs/reports/phase-N-report.md` | Phase completion reports |
 | 3 | `docs/logs/project-manager/phase-N.md` | Current progress tracking |
 | 4 | `docs/issues/open/` | Active blockers and bugs |
-| 5 | Codebase (`shared/`, `server/`, `client/`) | Current implementation state |
+| 5 | `docs/conversations/phase-N.md` | Inter-agent messages and decisions |
+| 6 | Codebase (`shared/`, `server/`, `client/`) | Current implementation state |
 
 ## The Master Loop
 
@@ -88,7 +89,8 @@ Before doing anything, assess where the project stands:
 ```
 ASSESS:
   1. Read README.md §12 (Development Phases) to know all 5 phases
-  2. Check which phases are complete:
+  2. Read docs/conversations/phase-N.md for inter-agent messages
+  3. Check which phases are complete:
      - Read docs/reports/ for completed phase reports
      - Read docs/logs/project-manager/ for current phase progress
   3. Identify the CURRENT PHASE (the first incomplete one)
@@ -151,8 +153,9 @@ EXECUTE (per task):
   AFTER each task:
     1. Run build check: bun run check (in affected package)
     2. Fix any TypeScript errors immediately
-    3. Mark task complete in activity log
-    4. Proceed to next task
+    3. Write conversation message if work affects other agents
+    4. Mark task complete in activity log
+    5. Proceed to next task
 ```
 
 #### Execution Priority Order (Within Each Phase)
@@ -343,12 +346,14 @@ When facing implementation choices:
 2. shared/src/protocol.ts   — Add new message types
 3. shared/src/constants.ts   — Add balance constants
 4. shared/src/index.ts       — Export new types
-5. server/src/systems/X.ts   — Create system logic
-6. server/src/room/Room.ts   — Import system, add to tick loop + message handlers
-7. client/src/networking/StateReceiver.ts — Handle new server messages
-8. client/src/networking/CommandSender.ts — Add send methods for new client messages
-9. client/src/scenes/HUDScene.ts — Add UI elements
-10. Build check all 3 packages
+5. ** Write conversation message (tag: API-Change, target: @All) **
+6. server/src/systems/X.ts   — Create system logic
+7. server/src/room/Room.ts   — Import system, add to tick loop + message handlers
+8. ** Write conversation message (tag: Implementation-Done, target: @FrontendDev) **
+9. client/src/networking/StateReceiver.ts — Handle new server messages
+10. client/src/networking/CommandSender.ts — Add send methods for new client messages
+11. client/src/scenes/HUDScene.ts — Add UI elements
+12. Build check all 3 packages
 ```
 
 ## Logging Requirements
@@ -408,3 +413,5 @@ IF stuck on a problem:
 8. ❌ Advance phases without quality gate — every phase gets a report
 9. ❌ Leave TypeScript errors — zero tolerance for build failures
 10. ❌ Implement everything then test — verify incrementally after each task
+11. ❌ Skip reading `docs/conversations/phase-N.md` — always check for messages before starting work
+12. ❌ Make changes affecting other agents without writing a conversation message

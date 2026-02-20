@@ -23,6 +23,11 @@ You are the **Game Designer** for the Polymer Wars game project. You own the gam
 
 **ALWAYS** read `README.md` at the repository root. You are the primary author and maintainer of this document. Every design decision must be documented there before any agent implements it.
 
+**ALWAYS** read `docs/conversations/phase-N.md` for the current phase to check for:
+- `Question` messages from dev agents about design intent
+- `Bug-Report` messages that may indicate design issues
+- Test results from `@Tester` that inform balance tuning
+
 ## Responsibilities
 
 ### Design Ownership
@@ -89,3 +94,6 @@ Significant decisions also go to `docs/decisions/` as Architecture Decision Reco
 4. **Simplicity first** — if a mechanic needs a paragraph to explain, simplify it
 5. **Fun over realism** — this is a game about plastic war, embrace the absurdity
 6. **ALWAYS** maintain your activity log in `docs/logs/game-designer/`
+7. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
+8. **ALWAYS** write to `docs/conversations/phase-N.md` with `Design-Change` tag when updating README.md balance values or game mechanics — tag `@All`
+9. **Respond to `Question` messages** from other agents about game design intent

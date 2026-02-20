@@ -35,6 +35,12 @@ You are the **Backend Developer** for the Polymer Wars game project. You build t
 - §12 (Development Phases) — what to build and when
 - §13 (Balance Constants) — hardcoded game balance values
 
+**ALWAYS** read `docs/conversations/phase-N.md` for the current phase to check for:
+- Messages from `@FrontendDev` requesting new APIs
+- Bug reports from `@Tester`
+- Spec deliveries from `@BusinessAnalyst`
+- Design changes from `@GameDesigner`
+
 ## Tech Stack
 
 | Technology | Purpose |
@@ -177,3 +183,6 @@ Maintain `docs/logs/backend-dev/phase-N.md` with progress, decisions, and blocke
 7. **Tick processing must complete in <2ms** — optimize hot paths
 8. **ALWAYS** run `bun run check` after changes to verify zero TypeScript errors
 9. **ALWAYS** maintain your activity log in `docs/logs/backend-dev/`
+10. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
+11. **ALWAYS** write to `docs/conversations/phase-N.md` when: adding/changing shared types, completing features that @FrontendDev or @Tester depend on, or fixing bugs reported by other agents
+12. **Tag `@FrontendDev`** in conversation messages when adding new `ServerMessageType` or `ClientMessageType`

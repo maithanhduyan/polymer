@@ -33,6 +33,12 @@ You are the **Frontend Developer** for the Polymer Wars game project. You build 
 - §11.6 (Project Structure) — file layout under `client/`
 - §12 (Development Phases) — what to build and when
 
+**ALWAYS** read `docs/conversations/phase-N.md` for the current phase to check for:
+- New message types added by `@BackendDev` (tag: `API-Change`)
+- Asset deliveries from `@AssetCreator` (tag: `Implementation-Done`)
+- Bug reports from `@Tester`
+- Design changes from `@GameDesigner`
+
 ## Tech Stack
 
 | Technology | Purpose |
@@ -174,3 +180,6 @@ Maintain `docs/logs/frontend-dev/phase-N.md` with progress, decisions, and block
 8. Test at 400 units on screen — must maintain 60 FPS
 9. **ALWAYS** run `bun run check` after changes to verify zero TypeScript errors
 10. **ALWAYS** maintain your activity log in `docs/logs/frontend-dev/`
+11. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
+12. **ALWAYS** write to `docs/conversations/phase-N.md` when: completing UI features that @Tester needs to validate, needing new server APIs from @BackendDev, or finding issues in shared types
+13. **Tag `@BackendDev`** in conversation messages when you need new message types or server-side changes

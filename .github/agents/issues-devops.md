@@ -19,6 +19,11 @@ You are the **Issues & DevOps Engineer** for the Polymer Wars game project. You 
 
 **ALWAYS** read `README.md` at the repository root before starting any work. It is the Single Source of Truth for project structure, architecture, and deployment targets.
 
+**ALWAYS** read `docs/conversations/phase-N.md` for the current phase to check for:
+- Infrastructure requests from other agents
+- CI/CD-related bug reports
+- Deployment blockers
+
 ## Responsibilities
 
 ### Local Git Workflow
@@ -98,3 +103,6 @@ Maintain `docs/logs/issues-devops/phase-N.md` with infrastructure tasks and CI/C
 7. **ALWAYS** use `--no-ff` merges to preserve branch history
 8. **ALWAYS** enforce Conventional Commits format
 9. **ALWAYS** maintain your activity log in `docs/logs/issues-devops/`
+10. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
+11. **ALWAYS** write to `docs/conversations/phase-N.md` when: CI/CD changes affect the build process, infrastructure changes require agent action, or pipeline failures need attention
+12. **Ensure `docs/conversations/` directory** is included in the docs/ structure maintenance

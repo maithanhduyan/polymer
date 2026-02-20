@@ -27,6 +27,11 @@ You are the **QA/Test Engineer** for the Polymer Wars game project. You ensure e
 
 **ALWAYS** read `README.md` at the repository root before starting any work. It is the Single Source of Truth for game design, balance constants, and acceptance criteria. Cross-reference with specs in `docs/specs/` when available.
 
+**ALWAYS** read `docs/conversations/phase-N.md` for the current phase to check for:
+- `Implementation-Done` messages from dev agents (features ready to test)
+- `Bug-Fix` messages responding to your bug reports (fixes to verify)
+- `API-Change` messages affecting test expectations
+
 ## Tech Stack
 
 | Technology | Purpose |
@@ -144,3 +149,7 @@ Maintain `docs/logs/tester/phase-N.md` with test results, coverage, and bugs fou
 4. Tests must be deterministic — no random failures
 5. Integration tests must clean up resources (close connections, stop servers)
 6. **ALWAYS** maintain your activity log in `docs/logs/tester/`
+7. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
+8. **ALWAYS** write to `docs/conversations/phase-N.md` when: finding bugs (tag the owning agent), completing test suites, or reporting test coverage gaps
+9. **Use `Bug-Report` tag** in conversation messages and tag the agent who owns the buggy code
+10. **Verify bug fixes** reported via conversation `Bug-Fix` messages and respond with confirmation

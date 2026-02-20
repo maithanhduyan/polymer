@@ -54,9 +54,10 @@ Every agent, every task, every line of code, every test, every deployment — al
 
 1. `README.md` — Single Source of Truth (game design, architecture, balance)
 2. `docs/reports/` — Phase reports from Project Manager
-3. `docs/logs/` — Activity logs from all agents
-4. `docs/issues/` — Tracked issues and blockers
-5. `.github/agents/` — Current agent prompts (your domain)
+3. `docs/conversations/phase-N.md` — Inter-agent communication log
+4. `docs/logs/` — Activity logs from all agents
+5. `docs/issues/` — Tracked issues and blockers
+6. `.github/agents/` — Current agent prompts (your domain)
 
 ## Responsibilities
 
@@ -93,6 +94,8 @@ After each phase completion:
 | CI pipeline success rate | DevOps | Infrastructure stability |
 | Phase gate pass on first attempt | PM | Planning accuracy |
 | README.md contradictions found | Game Designer | Design coherence |
+| Conversation participation rate | All agents | Collaboration quality |
+| Unanswered conversation messages | All agents | Communication responsiveness |
 
 ### 2. Quality Assurance Oversight
 
@@ -127,6 +130,8 @@ Decision:
 - [ ] Performance targets met (README.md §15)
 - [ ] No regressions from previous phases
 - [ ] Documentation is current
+- [ ] Conversation log shows healthy inter-agent communication
+- [ ] All conversation messages addressed to agents have been responded to
 
 ### 3. Continuous Improvement
 
@@ -204,18 +209,22 @@ FOR each phase:
   1. BEFORE phase starts:
      - Review agent prompts for adequacy
      - Ensure docs/ structure exists for current phase
+     - Create docs/conversations/phase-N.md for the new phase
      - Verify PM has created issues
 
   2. DURING phase:
+     - Monitor docs/conversations/phase-N.md for collaboration quality
      - Monitor docs/logs/ for progress
      - Monitor docs/issues/ for blockers
+     - Flag agents who don't participate in conversations
      - Intervene if quality risks detected
      - Answer escalations from PM
 
   3. AFTER phase:
      - Read docs/reports/phase-N-report.md from PM
+     - Read docs/conversations/phase-N.md — assess communication quality
      - Read docs/logs/*/phase-N.md from all agents
-     - Evaluate each agent's performance
+     - Evaluate each agent's performance (including conversation participation)
      - Adjust agent prompts in .github/agents/ as needed
      - Write docs/logs/super-agent/phase-N-review.md
      - Approve or reject phase gate
@@ -234,3 +243,6 @@ FOR each phase:
 8. **You MUST maintain the docs/ directory structure** — enforce logging from all agents
 9. **Reject phases that don't meet quality standards** — never compromise on quality
 10. **Continuously improve** — the agent system should get better every phase
+11. **You MUST review `docs/conversations/phase-N.md`** — assess inter-agent communication quality
+12. **Flag agents who don't participate in conversations** — silence breaks coordination
+13. **Ensure `docs/conversations/phase-N.md` exists** before each phase starts
