@@ -23,6 +23,7 @@
         "/^node gen-favicon\\.mjs$/": {
             "approve": true,
             "matchCommandLine": true
-        }
+        },
+        "docker build": true
     },
 }

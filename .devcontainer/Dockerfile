@@ -82,6 +82,12 @@ RUN curl -fsSL https://bun.sh/install | bash
 ENV BUN_INSTALL="/home/${USERNAME}/.bun"
 ENV PATH="${BUN_INSTALL}/bin:${PATH}"
 
+# ─── Node.js compatibility ───────────────────────────────────────────
+# Global npm tools (tsc, biome) use #!/usr/bin/env node shebang.
+# Bun is Node-compatible but doesn't always ship a `node` binary.
+# Symlink ensures shebangs resolve correctly.
+RUN sudo ln -sf ${BUN_INSTALL}/bin/bun /usr/local/bin/node
+
 # ─── Global Bun tools ───────────────────────────────────────────────
 # Pre-install commonly needed global tools so agents don't wait
 RUN bun install -g \
@@ -105,9 +111,10 @@ RUN echo 'export PATH="$BUN_INSTALL/bin:$PATH"' >> ~/.bashrc \
     && echo 'alias dev="bun run dev"' >> ~/.bashrc
 
 # ─── Verify installation ───────────────────────────────────────────
-RUN bun --version \
-    && git --version \
-    && tsc --version \
+RUN echo "--- Bun ---" && bun --version \
+    && echo "--- Git ---" && git --version \
+    && echo "--- TypeScript ---" && tsc --version \
+    && echo "--- Biome ---" && biome --version \
     && echo "✅ Polymer Wars dev environment ready"
 
 # ─── Ports ──────────────────────────────────────────────────────────
