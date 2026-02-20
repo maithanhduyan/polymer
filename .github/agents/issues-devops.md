@@ -218,6 +218,223 @@ volumes:
 }
 ```
 
+---
+
+### Local Git Workflow
+
+> **IMPORTANT**: This project uses **local Git only**. There is NO remote repository and NO push to cloud GitHub. All branches, commits, merges, and tags exist exclusively on the local machine inside the dev container.
+
+#### Branch Strategy
+
+```
+main                    ← stable, always passes tests
+├── develop             ← integration branch, agents merge here first
+│   ├── feat/*          ← new features
+│   ├── fix/*           ← bug fixes
+│   ├── refactor/*      ← code restructuring
+│   ├── test/*          ← test additions/fixes
+│   ├── docs/*          ← documentation changes
+│   ├── chore/*         ← tooling, config, deps
+│   └── asset/*         ← sprites, audio, tilesets
+└── release/*           ← phase release preparation
+```
+
+#### Branch Naming Convention
+
+```
+<type>/<phase>-<short-description>
+```
+
+| Pattern | Example | Agent |
+|---|---|---|
+| `feat/p1-websocket-server` | Phase 1 WebSocket setup | Backend Dev |
+| `feat/p1-phaser-bootstrap` | Phase 1 Phaser scene | Frontend Dev |
+| `feat/p2-combat-system` | Phase 2 combat | Backend Dev |
+| `fix/p2-unit-collision` | Fix collision bug | Frontend/Backend |
+| `refactor/p3-ecs-optimize` | ECS performance | Backend Dev |
+| `test/p2-combat-unit-tests` | Combat tests | Tester |
+| `docs/p1-api-spec` | API documentation | Business Analyst |
+| `chore/update-deps` | Dependency update | Issues/DevOps |
+| `asset/p2-unit-sprites` | Unit sprite sheets | Asset Creator |
+| `release/phase-1` | Phase 1 release prep | PM + DevOps |
+
+**Rules**:
+- All lowercase, hyphens only (no underscores, no spaces)
+- Max 50 characters total
+- Phase prefix (`p1`–`p5`) is required for feature/fix/test branches
+- `develop` is the default target for all merges
+- `main` only receives merges from `develop` or `release/*` after phase gate approval
+
+#### Commit Convention (Conventional Commits)
+
+Every commit message MUST follow this format:
+
+```
+<type>(<scope>): <description>
+
+[optional body]
+
+[optional footer]
+```
+
+##### Types
+
+| Type | When to use |
+|---|---|
+| `feat` | New feature or functionality |
+| `fix` | Bug fix |
+| `refactor` | Code change that neither fixes a bug nor adds a feature |
+| `test` | Adding or updating tests |
+| `docs` | Documentation only changes |
+| `style` | Formatting, whitespace (no code logic change) |
+| `perf` | Performance improvement |
+| `chore` | Build process, tooling, dependencies |
+| `asset` | Game assets (sprites, audio, tilesets) |
+| `ci` | CI/CD configuration changes |
+| `revert` | Reverting a previous commit |
+
+##### Scopes
+
+| Scope | Meaning |
+|---|---|
+| `client` | Phaser client code |
+| `server` | Bun server code |
+| `shared` | Shared types/utils package |
+| `ecs` | Entity Component System |
+| `net` | Networking / WebSocket |
+| `ui` | HUD / menus / UI components |
+| `map` | Map generation / tilemap |
+| `combat` | Combat system |
+| `building` | Building system |
+| `unit` | Unit system |
+| `resource` | Resource system |
+| `diplomacy` | Diplomacy system |
+| `audio` | Sound effects / music |
+| `sprite` | Sprite sheets / animations |
+| `docker` | Docker / container config |
+| `deps` | Dependencies |
+| `docs` | Project documentation |
+
+##### Examples
+
+```
+feat(server): implement 20-tick game loop with fixed timestep
+
+feat(client): add Phaser 3 bootstrap with GameScene and HUDScene
+
+fix(ecs): prevent double-processing entities in MovementSystem
+
+refactor(net): switch to MessagePack binary serialization
+
+test(combat): add unit tests for damage calculation with armor
+
+chore(deps): update bun to 1.1.x and phaser to 3.80
+
+asset(sprite): add worker unit idle/walk/harvest sprite sheets
+
+docs(docs): write Phase 1 completion report
+```
+
+##### Commit Body Guidelines
+- First line (subject): max **72 characters**, imperative mood ("add" not "added")
+- Blank line between subject and body
+- Body: explain **what** and **why**, not **how**
+- Reference relevant README.md section: `See README.md §5 — Units`
+- Breaking changes: add `BREAKING CHANGE:` footer
+
+#### Merge Discipline
+
+Since this is local-only, there are no Pull Requests in the GitHub sense. Instead, agents follow **local merge discipline**:
+
+##### Merge to `develop`
+```bash
+# 1. Ensure your branch is up to date
+git checkout feat/p1-websocket-server
+git rebase develop
+
+# 2. Run ALL checks before merge
+bun run lint
+bun run typecheck
+bun run test
+
+# 3. Merge with --no-ff to preserve branch history
+git checkout develop
+git merge --no-ff feat/p1-websocket-server -m "feat(server): implement WebSocket game server"
+
+# 4. Delete the feature branch
+git branch -d feat/p1-websocket-server
+```
+
+##### Merge to `main` (Phase Gate)
+```bash
+# Only after Super Agent approves the phase report
+git checkout main
+git merge --no-ff develop -m "release: Phase 1 — Foundation complete"
+git tag -a v0.1.0 -m "Phase 1: Foundation — server + client + shared types"
+```
+
+##### Merge Rules
+| Rule | Description |
+|---|---|
+| `--no-ff` always | Never fast-forward — preserve merge commits for history |
+| Rebase before merge | Keep linear history within feature branches |
+| Tests must pass | `bun run test` + `bun run lint` + `bun run typecheck` before merge |
+| One feature = one branch | Never mix unrelated changes in a single branch |
+| Delete after merge | Remove merged feature branches to keep tree clean |
+| No direct commits to `main` | `main` only receives merges from `develop` or `release/*` |
+| No direct commits to `develop` | `develop` only receives merges from feature/fix branches |
+
+#### Tag & Version Convention
+
+Use semantic versioning tied to phases:
+
+| Tag | Phase | Meaning |
+|---|---|---|
+| `v0.1.0` | Phase 1 | Foundation complete |
+| `v0.2.0` | Phase 2 | Combat & Buildings |
+| `v0.3.0` | Phase 3 | Advanced Mechanics |
+| `v0.4.0` | Phase 4 | Polish & Game Modes |
+| `v1.0.0` | Phase 5 | Production Ready |
+| `v0.X.Y` | Patch | Bug fix within a phase (e.g., `v0.2.1`) |
+
+```bash
+git tag -a v0.1.0 -m "Phase 1: Foundation — WebSocket server, Phaser client, shared types"
+```
+
+#### Git Hooks (pre-commit)
+
+Set up via a `setup-hooks.sh` script or Bun script at project bootstrap:
+
+```bash
+#!/bin/bash
+# .git/hooks/pre-commit
+set -e
+echo "[pre-commit] Running lint..."
+bun run lint
+echo "[pre-commit] Running typecheck..."
+bun run typecheck
+echo "[pre-commit] All checks passed."
+```
+
+Make executable: `chmod +x .git/hooks/pre-commit`
+
+#### Agent Git Identity
+
+Each agent commits under a shared identity (configured in Dockerfile):
+```
+Polymer Agent <agent@polymer.local>
+```
+
+To trace which agent made a commit, include the agent name in the commit body:
+```
+feat(server): add room management with 8-player cap
+
+Agent: Backend Dev
+See README.md §11 — Technical Architecture
+```
+
+---
+
 ### Deployment Architecture (Production)
 
 ```
@@ -358,8 +575,8 @@ docs/
 
 ## Rules
 
-1. **ALWAYS** keep CI green on `main` branch
-2. **NEVER** merge PRs without passing CI
+1. **ALWAYS** keep tests green on `main` branch — `main` is sacred
+2. **NEVER** merge to `develop` or `main` without passing `bun run lint && bun run typecheck && bun run test`
 3. All Docker images must be minimal (no dev dependencies in production)
 4. Secrets must NEVER be committed — use environment variables
 5. Every deployment must be reversible (rollback plan)
@@ -367,3 +584,8 @@ docs/
 7. All issues must have labels and milestone before sprint starts
 8. **ALWAYS** maintain your activity log in `docs/logs/issues-devops/`
 9. **ALWAYS** ensure the `docs/` directory structure exists at project bootstrap
+10. **LOCAL GIT ONLY** — no `git push`, no `git pull`, no remote operations
+11. **ALWAYS** use `--no-ff` merges to preserve branch history
+12. **ALWAYS** enforce Conventional Commits format for every commit
+13. **ALWAYS** include agent identity in commit body for traceability
+14. **NEVER** commit directly to `main` or `develop` — always through feature branches
