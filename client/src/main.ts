@@ -4,6 +4,7 @@
 
 import Phaser from "phaser";
 import { BootScene } from "./scenes/BootScene.js";
+import { LoginScene } from "./scenes/LoginScene.js";
 import { MenuScene } from "./scenes/MenuScene.js";
 import { GameScene } from "./scenes/GameScene.js";
 import { HUDScene } from "./scenes/HUDScene.js";
@@ -19,7 +20,7 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.RESIZE,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, MenuScene, GameScene, HUDScene],
+  scene: [BootScene, LoginScene, MenuScene, GameScene, HUDScene],
   input: {
     mouse: {
       preventDefaultWheel: true,

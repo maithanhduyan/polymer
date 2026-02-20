@@ -163,3 +163,88 @@ export interface KothState {
   controllerId: number | null;
   targetSeconds: number;
 }
+
+// ── Auth & Accounts ──
+
+export interface PlayerAccount {
+  id: string;
+  username: string;
+  displayName: string;
+  createdAt: string; // ISO 8601
+  lastLoginAt: string;
+}
+
+export interface PlayerProfile {
+  account: PlayerAccount;
+  stats: PlayerStats;
+  rank: PlayerRank;
+  recentMatches: MatchRecord[];
+}
+
+export interface PlayerStats {
+  totalGames: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winRate: number; // 0-100
+  totalKills: number;
+  totalDeaths: number;
+  totalBuildingsBuilt: number;
+  totalBuildingsDestroyed: number;
+  totalResourcesCollected: number;
+  favoriteUnit: string; // most-used unit type
+  playTimeMinutes: number;
+}
+
+export interface PlayerRank {
+  elo: number;
+  rank: number; // position on leaderboard
+  tier: RankTier;
+  gamesPlayed: number;
+}
+
+export enum RankTier {
+  SCRAP = "scrap", // 0-799
+  POLYMER = "polymer", // 800-1199
+  RESIN = "resin", // 1200-1599
+  COMPOSITE = "composite", // 1600-1999
+  CATALYST = "catalyst", // 2000+
+}
+
+export interface MatchRecord {
+  matchId: string;
+  gameMode: GameMode;
+  startedAt: string; // ISO 8601
+  endedAt: string;
+  durationSeconds: number;
+  players: MatchPlayerRecord[];
+  winnerId: string | null;
+  winnerTeamId: number | null;
+}
+
+export interface MatchPlayerRecord {
+  accountId: string;
+  username: string;
+  teamId: number | null;
+  placement: number; // 1 = winner
+  kills: number;
+  deaths: number;
+  buildingsBuilt: number;
+  buildingsDestroyed: number;
+  resourcesCollected: number;
+  eloChange: number; // +/- elo change from this match
+  eloBefore: number;
+  eloAfter: number;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  accountId: string;
+  username: string;
+  displayName: string;
+  elo: number;
+  tier: RankTier;
+  wins: number;
+  losses: number;
+  winRate: number;
+}

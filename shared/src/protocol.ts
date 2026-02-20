@@ -38,6 +38,17 @@ export enum ClientMessageType {
   SPECTATE = "spectate",
   RECONNECT = "reconnect",
   CHAT = "chat",
+
+  // Auth
+  LOGIN = "login",
+  REGISTER = "register",
+  LOGOUT = "logout",
+  AUTH_TOKEN = "auth_token",
+
+  // Profile / Leaderboard
+  GET_PROFILE = "get_profile",
+  GET_LEADERBOARD = "get_leaderboard",
+  GET_MATCH_HISTORY = "get_match_history",
 }
 
 export type ClientMessage =
@@ -66,7 +77,16 @@ export type ClientMessage =
   | { type: ClientMessageType.SET_GAME_MODE; gameMode: GameMode }
   | { type: ClientMessageType.SPECTATE; roomId: string; playerName: string }
   | { type: ClientMessageType.RECONNECT; roomId: string; token: string }
-  | { type: ClientMessageType.CHAT; message: string };
+  | { type: ClientMessageType.CHAT; message: string }
+  // Auth
+  | { type: ClientMessageType.LOGIN; username: string; password: string }
+  | { type: ClientMessageType.REGISTER; username: string; password: string; displayName: string }
+  | { type: ClientMessageType.LOGOUT }
+  | { type: ClientMessageType.AUTH_TOKEN; token: string }
+  // Profile / Leaderboard
+  | { type: ClientMessageType.GET_PROFILE; accountId?: string }
+  | { type: ClientMessageType.GET_LEADERBOARD; page: number; pageSize: number }
+  | { type: ClientMessageType.GET_MATCH_HISTORY; accountId?: string; page: number; pageSize: number };
 
 // ── Server → Client Messages ──
 
@@ -100,6 +120,16 @@ export enum ServerMessageType {
   PLAYER_RECONNECTED = "player_reconnected",
   RECONNECT_TOKEN = "reconnect_token",
   CHAT = "chat",
+
+  // Auth
+  AUTH_SUCCESS = "auth_success",
+  AUTH_ERROR = "auth_error",
+  LOGGED_OUT = "logged_out",
+
+  // Profile / Leaderboard
+  PROFILE = "profile",
+  LEADERBOARD = "leaderboard",
+  MATCH_HISTORY = "match_history",
 }
 
 export type StateChange =
@@ -142,4 +172,12 @@ export type ServerMessage =
   | { type: ServerMessageType.TEAM_ASSIGNMENT; teams: import("./types.js").TeamAssignment[] }
   | { type: ServerMessageType.PLAYER_RECONNECTED; playerId: number; playerName: string }
   | { type: ServerMessageType.RECONNECT_TOKEN; token: string }
-  | { type: ServerMessageType.CHAT; playerId: number; playerName: string; message: string };
+  | { type: ServerMessageType.CHAT; playerId: number; playerName: string; message: string }
+  // Auth
+  | { type: ServerMessageType.AUTH_SUCCESS; token: string; account: import("./types.js").PlayerAccount }
+  | { type: ServerMessageType.AUTH_ERROR; message: string }
+  | { type: ServerMessageType.LOGGED_OUT }
+  // Profile / Leaderboard
+  | { type: ServerMessageType.PROFILE; profile: import("./types.js").PlayerProfile }
+  | { type: ServerMessageType.LEADERBOARD; entries: import("./types.js").LeaderboardEntry[]; total: number; page: number }
+  | { type: ServerMessageType.MATCH_HISTORY; matches: import("./types.js").MatchRecord[]; total: number; page: number };

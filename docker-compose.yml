@@ -1,0 +1,94 @@
+# ═══════════════════════════════════════════════════════════════
+# Polymer Wars — Docker Compose (Full Stack)
+# ═══════════════════════════════════════════════════════════════
+# Usage:
+#   docker compose up -d          # Start all services
+#   docker compose up -d --build  # Rebuild and start
+#   docker compose down            # Stop all
+#   docker compose logs -f server  # Watch server logs
+# ═══════════════════════════════════════════════════════════════
+
+services:
+  # ── Game Server ──
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: polymer-server
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      HOST: "0.0.0.0"
+      NODE_ENV: production
+      DATABASE_URL: postgresql://polymer:polymer@postgres:5432/polymer_wars
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - polymer-net
+
+  # ── Web Client (nginx) ──
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    container_name: polymer-client
+    ports:
+      - "80:80"
+    depends_on:
+      - server
+    restart: unless-stopped
+    networks:
+      - polymer-net
+
+  # ── PostgreSQL ──
+  postgres:
+    image: postgres:16-alpine
+    container_name: polymer-postgres
+    environment:
+      POSTGRES_DB: polymer_wars
+      POSTGRES_USER: polymer
+      POSTGRES_PASSWORD: polymer
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./server/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U polymer -d polymer_wars"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - polymer-net
+
+  # ── Redis (sessions & caching) ──
+  redis:
+    image: redis:7-alpine
+    container_name: polymer-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - polymer-net
+
+volumes:
+  postgres-data:
+  redis-data:
+
+networks:
+  polymer-net:
+    driver: bridge

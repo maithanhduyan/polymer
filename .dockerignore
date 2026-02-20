@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.github
+docs
+*.md
+!README.md
+.env
+.env.*
+*.log
+.DS_Store
+coverage
+.vscode

@@ -11,6 +11,9 @@ import { SERVER_CONFIG } from "./config.js";
 import { RoomManager } from "./room/RoomManager.js";
 import { parseClientMessage, type SocketData } from "./networking/MessageHandler.js";
 import { sendMessage } from "./networking/StateSyncer.js";
+import { registerAccount, loginAccount, validateSession, logout } from "./auth/AuthSystem.js";
+import { checkRateLimit, validateCommand, cleanupPlayer } from "./auth/AntiCheat.js";
+import { getDatabase } from "./db/Database.js";
 
 const roomManager = new RoomManager();
 
@@ -31,10 +34,40 @@ const server = Bun.serve<SocketData>({
       return Response.json(roomManager.getRoomList());
     }
 
+    // Leaderboard REST API
+    if (url.pathname === "/api/leaderboard") {
+      const page = Number(url.searchParams.get("page") ?? "0");
+      const pageSize = Math.min(Number(url.searchParams.get("pageSize") ?? "20"), 100);
+      return getDatabase().getLeaderboard(page, pageSize).then((data) => Response.json(data));
+    }
+
+    // Profile REST API
+    if (url.pathname.startsWith("/api/profile/")) {
+      const accountId = url.pathname.slice("/api/profile/".length);
+      return getDatabase().getProfile(accountId).then((profile) => {
+        if (!profile) return new Response("Not found", { status: 404 });
+        return Response.json(profile);
+      });
+    }
+
+    // Match history REST API
+    if (url.pathname.startsWith("/api/matches/")) {
+      const accountId = url.pathname.slice("/api/matches/".length);
+      const page = Number(url.searchParams.get("page") ?? "0");
+      const pageSize = Math.min(Number(url.searchParams.get("pageSize") ?? "10"), 50);
+      return getDatabase().getMatchHistory(accountId, page, pageSize).then((data) => Response.json(data));
+    }
+
     // WebSocket upgrade
     if (url.pathname === "/ws") {
       const success = server.upgrade(req, {
-        data: { playerId: 0, roomId: null } satisfies SocketData,
+        data: {
+          playerId: 0,
+          roomId: null,
+          accountId: null,
+          authToken: null,
+          username: null,
+        } satisfies SocketData,
       });
       if (success) return undefined;
       return new Response("WebSocket upgrade failed", { status: 400 });
@@ -52,6 +85,140 @@ const server = Bun.serve<SocketData>({
       const msg = parseClientMessage(raw as string);
       if (!msg) return;
 
+      // ── Auth messages (no room/rate-limit needed) ──
+      switch (msg.type) {
+        case ClientMessageType.LOGIN: {
+          loginAccount(msg.username, msg.password).then((result) => {
+            if (result.success) {
+              ws.data.accountId = result.data.account.id;
+              ws.data.authToken = result.data.token;
+              ws.data.username = result.data.account.username;
+              sendMessage(ws, {
+                type: ServerMessageType.AUTH_SUCCESS,
+                token: result.data.token,
+                account: result.data.account,
+              });
+            } else {
+              sendMessage(ws, {
+                type: ServerMessageType.AUTH_ERROR,
+                message: result.error.message,
+              });
+            }
+          });
+          return;
+        }
+        case ClientMessageType.REGISTER: {
+          registerAccount(msg.username, msg.password, msg.displayName).then((result) => {
+            if (result.success) {
+              ws.data.accountId = result.data.account.id;
+              ws.data.authToken = result.data.token;
+              ws.data.username = result.data.account.username;
+              sendMessage(ws, {
+                type: ServerMessageType.AUTH_SUCCESS,
+                token: result.data.token,
+                account: result.data.account,
+              });
+            } else {
+              sendMessage(ws, {
+                type: ServerMessageType.AUTH_ERROR,
+                message: result.error.message,
+              });
+            }
+          });
+          return;
+        }
+        case ClientMessageType.AUTH_TOKEN: {
+          validateSession(msg.token).then((result) => {
+            if (result.success) {
+              ws.data.accountId = result.data.accountId;
+              ws.data.authToken = msg.token;
+              ws.data.username = result.data.account.username;
+              sendMessage(ws, {
+                type: ServerMessageType.AUTH_SUCCESS,
+                token: msg.token,
+                account: result.data.account,
+              });
+            } else {
+              sendMessage(ws, {
+                type: ServerMessageType.AUTH_ERROR,
+                message: result.error.message,
+              });
+            }
+          });
+          return;
+        }
+        case ClientMessageType.LOGOUT: {
+          if (ws.data.authToken) {
+            logout(ws.data.authToken);
+          }
+          ws.data.accountId = null;
+          ws.data.authToken = null;
+          ws.data.username = null;
+          sendMessage(ws, { type: ServerMessageType.LOGGED_OUT });
+          return;
+        }
+        case ClientMessageType.GET_PROFILE: {
+          const targetId = msg.accountId ?? ws.data.accountId;
+          if (!targetId) {
+            sendMessage(ws, { type: ServerMessageType.AUTH_ERROR, message: "Not authenticated" });
+            return;
+          }
+          getDatabase().getProfile(targetId).then((profile) => {
+            if (profile) {
+              sendMessage(ws, { type: ServerMessageType.PROFILE, profile });
+            } else {
+              sendMessage(ws, { type: ServerMessageType.AUTH_ERROR, message: "Profile not found" });
+            }
+          });
+          return;
+        }
+        case ClientMessageType.GET_LEADERBOARD: {
+          getDatabase().getLeaderboard(msg.page, msg.pageSize).then((data) => {
+            sendMessage(ws, {
+              type: ServerMessageType.LEADERBOARD,
+              entries: data.entries,
+              total: data.total,
+              page: msg.page,
+            });
+          });
+          return;
+        }
+        case ClientMessageType.GET_MATCH_HISTORY: {
+          const targetId = msg.accountId ?? ws.data.accountId;
+          if (!targetId) {
+            sendMessage(ws, { type: ServerMessageType.AUTH_ERROR, message: "Not authenticated" });
+            return;
+          }
+          getDatabase().getMatchHistory(targetId, msg.page, msg.pageSize).then((data) => {
+            sendMessage(ws, {
+              type: ServerMessageType.MATCH_HISTORY,
+              matches: data.matches,
+              total: data.total,
+              page: msg.page,
+            });
+          });
+          return;
+        }
+      }
+
+      // ── Anti-cheat: rate limiting ──
+      const currentTick = ws.data.roomId
+        ? (roomManager.getRoom(ws.data.roomId)?.currentTick ?? 0)
+        : 0;
+      const rlResult = checkRateLimit(ws.data.playerId, currentTick);
+      if (!rlResult.allowed) {
+        sendMessage(ws, { type: ServerMessageType.ERROR, message: rlResult.message ?? "Rate limited" });
+        return;
+      }
+
+      // ── Anti-cheat: command validation ──
+      const cmdResult = validateCommand(ws.data.playerId, msg);
+      if (!cmdResult.allowed) {
+        sendMessage(ws, { type: ServerMessageType.ERROR, message: cmdResult.message ?? "Invalid command" });
+        return;
+      }
+
+      // ── Gameplay messages ──
       switch (msg.type) {
         case ClientMessageType.CREATE_ROOM: {
           try {
@@ -158,6 +325,7 @@ const server = Bun.serve<SocketData>({
 
     close(ws) {
       console.log("[WS] Client disconnected");
+      cleanupPlayer(ws.data.playerId);
       if (ws.data.roomId) {
         const room = roomManager.getRoom(ws.data.roomId);
         if (room) {

@@ -7,6 +7,9 @@ import type { ClientMessage } from "@polymer/shared";
 export interface SocketData {
   playerId: number;
   roomId: string | null;
+  accountId: string | null;
+  authToken: string | null;
+  username: string | null;
 }
 
 /** Parse raw WebSocket message into typed ClientMessage */

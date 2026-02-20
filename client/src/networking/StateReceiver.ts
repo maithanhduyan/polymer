@@ -8,6 +8,10 @@ import {
   type GameEvent,
   type GameStateSnapshot,
   type KothState,
+  type LeaderboardEntry,
+  type MatchRecord,
+  type PlayerAccount,
+  type PlayerProfile,
   type ServerMessage,
   type StateChange,
   type SuperWeaponType,
@@ -56,6 +60,19 @@ export class StateReceiver {
   onTeamAssignment?: (teams: TeamAssignment[]) => void;
   onPlayerReconnected?: (playerId: number) => void;
   onChat?: (playerId: number, playerName: string, message: string) => void;
+
+  // Auth callbacks
+  onAuthSuccess?: (token: string, account: PlayerAccount) => void;
+  onAuthError?: (message: string) => void;
+  onLoggedOut?: () => void;
+  onProfile?: (profile: PlayerProfile) => void;
+  onLeaderboard?: (entries: LeaderboardEntry[], total: number, page: number) => void;
+  onMatchHistory?: (matches: MatchRecord[], total: number, page: number) => void;
+
+  // Auth state
+  authToken: string | null = null;
+  currentAccount: PlayerAccount | null = null;
+  isAuthenticated = false;
 
   constructor(socket: Socket) {
     socket.onMessage((msg) => this.handleMessage(msg));
@@ -184,6 +201,40 @@ export class StateReceiver {
       case ServerMessageType.ERROR:
         console.error("[Server Error]", msg.message);
         this.onError?.(msg.message);
+        break;
+
+      // ── Auth ──
+      case ServerMessageType.AUTH_SUCCESS:
+        this.authToken = msg.token;
+        this.currentAccount = msg.account;
+        this.isAuthenticated = true;
+        // Persist token
+        try { localStorage.setItem("polymer_auth_token", msg.token); } catch { /* noop */ }
+        this.onAuthSuccess?.(msg.token, msg.account);
+        break;
+
+      case ServerMessageType.AUTH_ERROR:
+        this.onAuthError?.(msg.message);
+        break;
+
+      case ServerMessageType.LOGGED_OUT:
+        this.authToken = null;
+        this.currentAccount = null;
+        this.isAuthenticated = false;
+        try { localStorage.removeItem("polymer_auth_token"); } catch { /* noop */ }
+        this.onLoggedOut?.();
+        break;
+
+      case ServerMessageType.PROFILE:
+        this.onProfile?.(msg.profile);
+        break;
+
+      case ServerMessageType.LEADERBOARD:
+        this.onLeaderboard?.(msg.entries, msg.total, msg.page);
+        break;
+
+      case ServerMessageType.MATCH_HISTORY:
+        this.onMatchHistory?.(msg.matches, msg.total, msg.page);
         break;
     }
   }

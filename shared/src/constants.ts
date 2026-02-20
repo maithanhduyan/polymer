@@ -90,6 +90,26 @@ export const BALANCE = {
   KING_OF_HILL_TARGET: 300, // seconds
   DISCONNECT_TIMEOUT: 60, // seconds before elimination
   RECONNECT_WINDOW: 30, // seconds
+
+  // ── ELO / Ranking ──
+  ELO_DEFAULT_RATING: 1000,
+  ELO_K_FACTOR: 32, // standard K-factor
+  ELO_K_FACTOR_NEW_PLAYER: 40, // higher volatility for new players (<30 games)
+  ELO_NEW_PLAYER_THRESHOLD: 30, // games before regular K-factor
+  ELO_MIN_RATING: 100, // floor
+
+  // ── Anti-Cheat ──
+  ANTICHEAT_MAX_COMMANDS_PER_TICK: 10,
+  ANTICHEAT_RATE_LIMIT_WINDOW_MS: 1000,
+  ANTICHEAT_MAX_MESSAGES_PER_WINDOW: 30,
+  ANTICHEAT_MAX_MOVE_SPEED_TOLERANCE: 1.2, // 20% tolerance over max speed
+
+  // ── Auth ──
+  AUTH_SESSION_TTL_SECONDS: 86400, // 24 hours
+  AUTH_TOKEN_LENGTH: 32,
+  AUTH_PASSWORD_MIN_LENGTH: 6,
+  AUTH_USERNAME_MIN_LENGTH: 3,
+  AUTH_USERNAME_MAX_LENGTH: 20,
 } as const;
 
 export type Balance = typeof BALANCE;

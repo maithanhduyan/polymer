@@ -69,7 +69,7 @@ export class MenuScene extends Phaser.Scene {
     super({ key: "MenuScene" });
   }
 
-  create(): void {
+  create(data?: { socket?: Socket; sender?: CommandSender; receiver?: StateReceiver }): void {
     const w = this.cameras.main.width;
     const h = this.cameras.main.height;
     const cx = w / 2;
@@ -79,6 +79,11 @@ export class MenuScene extends Phaser.Scene {
     this.isReady = false;
     this.isHost = false;
     this.roomId = "";
+
+    // If auth username is available, use it
+    if (data?.receiver?.currentAccount) {
+      this.playerName = data.receiver.currentAccount.displayName || data.receiver.currentAccount.username;
+    }
 
     // ── Animated background particles ──
     this.particleGraphics = this.add.graphics().setDepth(0);
@@ -192,8 +197,8 @@ export class MenuScene extends Phaser.Scene {
     // ── Player list ──
     this.playerListContainer = this.add.container(cx - 140, 360).setDepth(1);
 
-    // Connect to server
-    this.connectToServer();
+    // Connect to server (use existing socket from LoginScene if passed)
+    this.connectToServer(data);
   }
 
   update(): void {
@@ -217,14 +222,21 @@ export class MenuScene extends Phaser.Scene {
   // Networking
   // ══════════════════════════════════════════════════════════
 
-  private async connectToServer(): Promise<void> {
+  private async connectToServer(data?: { socket?: Socket; sender?: CommandSender; receiver?: StateReceiver }): Promise<void> {
     this.lobbyState = LobbyState.CONNECTING;
     this.statusText.setText("⏳ Connecting to server...");
     this.statusText.setColor("#ffff00");
 
-    this.socket = new Socket();
-    this.sender = new CommandSender(this.socket);
-    this.receiver = new StateReceiver(this.socket);
+    // Reuse existing socket from LoginScene if available
+    if (data?.socket && data?.sender && data?.receiver) {
+      this.socket = data.socket;
+      this.sender = data.sender;
+      this.receiver = data.receiver;
+    } else {
+      this.socket = new Socket();
+      this.sender = new CommandSender(this.socket);
+      this.receiver = new StateReceiver(this.socket);
+    }
 
     this.receiver.onGameStart = (state) => {
       this.lobbyState = LobbyState.STARTING;
@@ -273,10 +285,17 @@ export class MenuScene extends Phaser.Scene {
     });
 
     try {
-      await this.socket.connect();
-      this.lobbyState = LobbyState.CONNECTED;
-      this.statusText.setText("✓ Connected — Create or join a game");
-      this.statusText.setColor("#44ff44");
+      // If socket already connected from LoginScene, skip connect
+      if (this.socket.isConnected) {
+        this.lobbyState = LobbyState.CONNECTED;
+        this.statusText.setText("✓ Connected — Create or join a game");
+        this.statusText.setColor("#44ff44");
+      } else {
+        await this.socket.connect();
+        this.lobbyState = LobbyState.CONNECTED;
+        this.statusText.setText("✓ Connected — Create or join a game");
+        this.statusText.setColor("#44ff44");
+      }
 
       // Pulse the status briefly
       this.tweens.add({

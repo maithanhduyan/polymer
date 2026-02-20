@@ -34,6 +34,7 @@ import { SuperWeaponSystem } from "../systems/SuperWeaponSystem.js";
 import type { SocketData } from "../networking/MessageHandler.js";
 import { distance } from "@polymer/shared";
 import { SpatialHash } from "../utils/SpatialHash.js";
+import { recordMatchResult, type MatchEndPlayerData } from "../auth/MatchHistory.js";
 
 const PLAYER_COLORS = [0xff0000, 0x0000ff, 0x00ff00, 0xffff00, 0xff00ff, 0x00ffff, 0xff8800, 0x8800ff];
 
@@ -58,6 +59,10 @@ export class Room {
   private kothState: KothState | null = null;
   /** Map reconnect token → player to allow reconnect */
   private reconnectTokens = new Map<string, Player>();
+  /** Track match start time for match history */
+  private matchStartedAt: Date | null = null;
+  /** Account IDs mapped from in-game player IDs */
+  playerAccountMap = new Map<number, { accountId: string | null; username: string }>();
 
   constructor(id: string, gameMode: GameMode) {
     this.id = id;
@@ -72,6 +77,10 @@ export class Room {
 
   get isStarted(): boolean {
     return this._isStarted;
+  }
+
+  get currentTick(): number {
+    return this.gameState?.tick ?? 0;
   }
 
   addPlayer(name: string, ws: ServerWebSocket<SocketData>): Player | null {
@@ -181,6 +190,7 @@ export class Room {
 
     // Check all ready (or just host starts)
     this._isStarted = true;
+    this.matchStartedAt = new Date();
     const mapSeed = Date.now();
 
     this.gameMap = new GameMap(BALANCE.MAP_SIZE, BALANCE.MAP_SIZE, mapSeed);
@@ -931,6 +941,7 @@ export class Room {
           type: ServerMessageType.GAME_OVER,
           winnerId: alive[0].id,
         });
+        this.recordGame(alive[0].id, null);
         this.gameLoop?.stop();
       } else if (alive.length === 0) {
         this.gameLoop?.stop();
@@ -958,6 +969,7 @@ export class Room {
           type: ServerMessageType.GAME_OVER,
           winnerId: winner.id,
         });
+        this.recordGame(winner.id, winningTeamId);
         this.gameLoop?.stop();
       }
     } else if (teamsAlive.size === 0) {
@@ -1023,6 +1035,7 @@ export class Room {
           type: ServerMessageType.GAME_OVER,
           winnerId: Number(pid),
         });
+        this.recordGame(Number(pid), null);
         this.gameLoop?.stop();
         return;
       }
@@ -1069,6 +1082,40 @@ export class Room {
       if (spectator.ws) sockets.push(spectator.ws);
     }
     broadcastMessage(sockets, message);
+  }
+
+  /** Record match result for history + ELO after GAME_OVER */
+  private recordGame(winnerId: number, winnerTeamId: number | null): void {
+    if (!this.matchStartedAt) return;
+
+    const endedAt = new Date();
+
+    // Assign placements: winner = 1, others ordered by elimination
+    const allPlayers = Array.from(this.players.values());
+    const players: MatchEndPlayerData[] = allPlayers.map((p) => {
+      const accountInfo = this.playerAccountMap.get(p.id);
+      return {
+        inGameId: p.id,
+        accountId: accountInfo?.accountId ?? null,
+        username: accountInfo?.username ?? p.name,
+        teamId: p.teamId ?? null,
+        placement: p.id === winnerId ? 1 : (p.isEliminated ? allPlayers.length : 2),
+        kills: 0, // TODO: track kills per player in GameState
+        deaths: p.isEliminated ? 1 : 0,
+        buildingsBuilt: 0, // TODO: track per player
+        buildingsDestroyed: 0,
+        resourcesCollected: 0,
+      };
+    });
+
+    recordMatchResult({
+      gameMode: this.gameMode,
+      startedAt: this.matchStartedAt,
+      endedAt,
+      winnerId,
+      winnerTeamId,
+      players,
+    }).catch((err) => console.error("[Room] Failed to record match:", err));
   }
 
   destroy(): void {

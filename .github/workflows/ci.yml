@@ -1,0 +1,149 @@
+# ═══════════════════════════════════════════════════════════════
+# Polymer Wars — CI/CD Pipeline
+# ═══════════════════════════════════════════════════════════════
+
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  BUN_VERSION: "1"
+  NODE_ENV: test
+
+jobs:
+  # ── Type Check & Lint ──
+  check:
+    name: Type Check & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type check shared
+        run: cd shared && bun run check
+
+      - name: Type check server
+        run: cd server && bun run check
+
+      - name: Type check client
+        run: cd client && bun run check
+
+      - name: Lint (Biome)
+        run: bun run check
+        continue-on-error: true
+
+  # ── Unit Tests ──
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run tests
+        run: bun test
+        continue-on-error: true
+
+  # ── Build Client ──
+  build-client:
+    name: Build Client
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build client
+        run: cd client && bun run build
+
+      - name: Check bundle size
+        run: |
+          SIZE=$(du -sb client/dist | cut -f1)
+          SIZE_MB=$(echo "scale=2; $SIZE / 1048576" | bc)
+          echo "📦 Client bundle size: ${SIZE_MB}MB"
+          if [ "$SIZE" -gt 5242880 ]; then
+            echo "⚠️ Warning: Bundle exceeds 5MB target"
+          else
+            echo "✅ Bundle within 5MB target"
+          fi
+
+      - name: Upload client artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-build
+          path: client/dist/
+          retention-days: 7
+
+  # ── Docker Build ──
+  docker:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [check, build-client]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build server image
+        run: docker build -f server/Dockerfile -t polymer-server:latest .
+
+      - name: Build client image
+        run: docker build -f client/Dockerfile -t polymer-client:latest .
+
+      - name: Test server starts
+        run: |
+          docker run -d --name test-server -p 3000:3000 polymer-server:latest
+          sleep 5
+          curl -f http://localhost:3000/health || (docker logs test-server && exit 1)
+          docker stop test-server
+          docker rm test-server
+          echo "✅ Server health check passed"
+
+  # ── Load Test (manual trigger) ──
+  load-test:
+    name: Load Test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Start server
+        run: |
+          cd server && bun run start &
+          sleep 3
+
+      - name: Run load test
+        run: bun run tests/load-test.ts

@@ -88,4 +88,36 @@ export class CommandSender {
   chat(message: string): void {
     this.socket.send({ type: ClientMessageType.CHAT, message });
   }
+
+  // ── Auth ──
+
+  login(username: string, password: string): void {
+    this.socket.send({ type: ClientMessageType.LOGIN, username, password });
+  }
+
+  register(username: string, password: string, displayName: string): void {
+    this.socket.send({ type: ClientMessageType.REGISTER, username, password, displayName });
+  }
+
+  logout(): void {
+    this.socket.send({ type: ClientMessageType.LOGOUT });
+  }
+
+  authToken(token: string): void {
+    this.socket.send({ type: ClientMessageType.AUTH_TOKEN, token });
+  }
+
+  // ── Profile / Leaderboard ──
+
+  getProfile(accountId?: string): void {
+    this.socket.send({ type: ClientMessageType.GET_PROFILE, accountId });
+  }
+
+  getLeaderboard(page = 0, pageSize = 20): void {
+    this.socket.send({ type: ClientMessageType.GET_LEADERBOARD, page, pageSize });
+  }
+
+  getMatchHistory(page = 0, pageSize = 10, accountId?: string): void {
+    this.socket.send({ type: ClientMessageType.GET_MATCH_HISTORY, page, pageSize, accountId });
+  }
 }
