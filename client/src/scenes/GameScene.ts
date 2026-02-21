@@ -69,6 +69,8 @@ export class GameScene extends Phaser.Scene {
   // Camera
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<string, Phaser.Input.Keyboard.Key>;
+  private targetZoom = 1;
+  private readonly ZOOM_LERP_SPEED = 0.15;
 
   // Fog of war
   fog!: ClientFogOfWar;
@@ -115,14 +117,26 @@ export class GameScene extends Phaser.Scene {
       D: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.D),
     };
 
-    // Zoom
-    this.input.on("wheel", (_p: unknown, _gx: unknown, _gy: unknown, _gz: unknown, deltaY: number) => {
-      const cam = this.cameras.main;
-      cam.zoom = Phaser.Math.Clamp(
-        cam.zoom + (deltaY > 0 ? -GAME_CONFIG.CAMERA_ZOOM_STEP : GAME_CONFIG.CAMERA_ZOOM_STEP),
+    // Zoom (Phaser wheel: pointer, gameObjects, deltaX, deltaY, deltaZ)
+    this.targetZoom = this.cameras.main.zoom;
+    this.input.on("wheel", (pointer: Phaser.Input.Pointer, _objs: unknown[], _dx: number, deltaY: number) => {
+      const step = GAME_CONFIG.CAMERA_ZOOM_STEP;
+      this.targetZoom = Phaser.Math.Clamp(
+        this.targetZoom + (deltaY > 0 ? -step : step),
         GAME_CONFIG.CAMERA_ZOOM_MIN,
         GAME_CONFIG.CAMERA_ZOOM_MAX,
       );
+      // Zoom toward the mouse cursor position
+      const cam = this.cameras.main;
+      const worldX = pointer.worldX;
+      const worldY = pointer.worldY;
+      const newZoom = this.targetZoom;
+      const oldZoom = cam.zoom;
+      if (Math.abs(newZoom - oldZoom) > 0.001) {
+        // Offset scroll so cursor stays at the same world position
+        cam.scrollX += (worldX - cam.midPoint.x) * (1 - oldZoom / newZoom);
+        cam.scrollY += (worldY - cam.midPoint.y) * (1 - oldZoom / newZoom);
+      }
     });
 
     // Place initial entities
@@ -240,12 +254,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, _delta: number): void {
-    // Camera movement
-    const speed = GAME_CONFIG.CAMERA_SPEED;
-    if (this.cursors.left.isDown || this.wasd.A.isDown) this.cameras.main.scrollX -= speed;
-    if (this.cursors.right.isDown || this.wasd.D.isDown) this.cameras.main.scrollX += speed;
-    if (this.cursors.up.isDown || this.wasd.W.isDown) this.cameras.main.scrollY -= speed;
-    if (this.cursors.down.isDown || this.wasd.S.isDown) this.cameras.main.scrollY += speed;
+    // Smooth zoom interpolation
+    const cam = this.cameras.main;
+    if (Math.abs(cam.zoom - this.targetZoom) > 0.001) {
+      cam.zoom = Phaser.Math.Linear(cam.zoom, this.targetZoom, this.ZOOM_LERP_SPEED);
+    } else {
+      cam.zoom = this.targetZoom;
+    }
+
+    // Camera movement (speed adjusts with zoom — zoomed out = faster pan)
+    const speed = GAME_CONFIG.CAMERA_SPEED / cam.zoom;
+    if (this.cursors.left.isDown || this.wasd.A.isDown) cam.scrollX -= speed;
+    if (this.cursors.right.isDown || this.wasd.D.isDown) cam.scrollX += speed;
+    if (this.cursors.up.isDown || this.wasd.W.isDown) cam.scrollY -= speed;
+    if (this.cursors.down.isDown || this.wasd.S.isDown) cam.scrollY += speed;
 
     const ts = GAME_CONFIG.TILE_SIZE;
 

@@ -19,10 +19,23 @@
                 "--rm",
                 "-e",
                 "CHROMA_API_KEY",
-                "mcp/chroma",
+                "mcp/chroma"
             ],
             "env": {
                 "CHROMA_API_KEY": "your-api-key"
+            }
+        },
+        "rabbitmq": {
+            "command": "bun",
+            "args": [
+                "run",
+                "tools/rabbitmq-mcp/src/index.ts"
+            ],
+            "env": {
+                "RABBITMQ_URL": "amqp://guest:guest@localhost:5672",
+                "RABBITMQ_MANAGEMENT_URL": "http://localhost:15672",
+                "RABBITMQ_USER": "guest",
+                "RABBITMQ_PASSWORD": "guest"
             }
         }
     }

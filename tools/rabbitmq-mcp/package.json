@@ -1,0 +1,22 @@
+{
+  "name": "@polymer/rabbitmq-mcp",
+  "version": "1.0.0",
+  "description": "MCP Server for RabbitMQ — Agent Event Bus",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "build": "bun build src/index.ts --outdir dist --target node",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "amqplib": "^0.10.5",
+    "zod": "^3.25.17"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.7",
+    "typescript": "^5.9.3"
+  }
+}

@@ -158,6 +158,21 @@ export class HUDScene extends Phaser.Scene {
   // Ping buttons
   private pingPanel!: Phaser.GameObjects.Container;
 
+  // ── Build Order Guide ──
+  private guidePanel!: Phaser.GameObjects.Container;
+  private guideStepText!: Phaser.GameObjects.Text;
+  private guideDescText!: Phaser.GameObjects.Text;
+  private guideDismissed = false;
+
+  /** Build order steps for new player guidance (tier 1-2) */
+  private static readonly BUILD_GUIDE_STEPS = [
+    { key: "processor", label: "① Build a Processor [Q]", desc: "Collect resources! Place near garbage dumps." },
+    { key: "scavenger", label: "② Train Scavengers [Shift+1]", desc: "Send them to garbage dumps to gather plastic." },
+    { key: "barracks", label: "③ Build Barracks [W]", desc: "Train combat units to defend your base." },
+    { key: "grunt", label: "④ Train Grunts [Shift+2]", desc: "Your first combat units. Attack or defend!" },
+    { key: "done", label: "✓ You're on your own now!", desc: "Upgrade HQ, build more, and conquer!" },
+  ];
+
   constructor() {
     super({ key: "HUDScene" });
   }
@@ -284,6 +299,9 @@ export class HUDScene extends Phaser.Scene {
     // ── Creative: Wire callbacks ──
     this.setupCreativeCallbacks();
 
+    // ── Build Order Guide (new player guidance) ──
+    this.createBuildGuide(w);
+
     // Handle resize
     this.scale.on("resize", (size: Phaser.Structs.Size) => {
       this.repositionUI(size.width, size.height);
@@ -398,6 +416,9 @@ export class HUDScene extends Phaser.Scene {
 
     // Update KOTH panel (Phase 4)
     this.updateKothPanel();
+
+    // Update build order guide
+    this.updateBuildGuide();
   }
 
   // ══════════════════════════════════════════════════════════
@@ -761,6 +782,133 @@ export class HUDScene extends Phaser.Scene {
     this.upgradePanel?.setPosition(w / 2 - 120, h - 90);
     this.diplomacyPanel?.setPosition(8, h / 2 - 120);
     this.superWeaponPanel?.setPosition(w / 2 - 160, 40);
+    this.guidePanel?.setPosition(w / 2 - 160, 100);
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Build Order Guide (new player tutorial)
+  // ══════════════════════════════════════════════════════════
+
+  private createBuildGuide(w: number): void {
+    this.guidePanel = this.add.container(w / 2 - 160, 100);
+    this.guidePanel.setScrollFactor(0).setDepth(1200);
+
+    // Background with subtle glow border
+    const bg = this.add.graphics();
+    bg.fillStyle(0x0a1a0a, 0.92);
+    bg.fillRoundedRect(0, 0, 320, 60, 8);
+    bg.lineStyle(2, 0x44ff44, 0.6);
+    bg.strokeRoundedRect(0, 0, 320, 60, 8);
+    this.guidePanel.add(bg);
+
+    // Step label (e.g. "① Build a Processor [Q]")
+    this.guideStepText = this.add
+      .text(16, 10, "", {
+        fontSize: "14px",
+        fontFamily: "monospace",
+        color: "#44ff44",
+        fontStyle: "bold",
+      });
+    this.guidePanel.add(this.guideStepText);
+
+    // Description
+    this.guideDescText = this.add
+      .text(16, 32, "", {
+        fontSize: "11px",
+        fontFamily: "monospace",
+        color: "#88bb88",
+      });
+    this.guidePanel.add(this.guideDescText);
+
+    // Dismiss button (X)
+    const dismissBtn = this.add
+      .text(298, 6, "✕", {
+        fontSize: "14px",
+        fontFamily: "monospace",
+        color: "#666666",
+      })
+      .setInteractive({ useHandCursor: true })
+      .on("pointerover", () => dismissBtn.setColor("#ff4444"))
+      .on("pointerout", () => dismissBtn.setColor("#666666"))
+      .on("pointerdown", () => {
+        this.guideDismissed = true;
+        this.guidePanel.setVisible(false);
+      });
+    this.guidePanel.add(dismissBtn);
+  }
+
+  /** Determine which guide step to show based on current game state */
+  private getGuideStep(): number {
+    if (!this.receiver) return 0;
+
+    const pid = this.receiver.playerId;
+    let hasProcessor = false;
+    let hasBarracks = false;
+    let scavengerCount = 0;
+    let gruntCount = 0;
+
+    for (const b of this.receiver.buildings.values()) {
+      if (b.ownerId !== pid) continue;
+      if (b.type === BuildingType.RESOURCE_PROCESSOR && !b.isConstructing) hasProcessor = true;
+      if (b.type === BuildingType.BARRACKS && !b.isConstructing) hasBarracks = true;
+    }
+    for (const u of this.receiver.units.values()) {
+      if (u.ownerId !== pid) continue;
+      if (u.type === UnitType.SCAVENGER) scavengerCount++;
+      if (u.type === UnitType.GRUNT) gruntCount++;
+    }
+
+    if (!hasProcessor) return 0; // Step 1: Build Processor
+    if (scavengerCount < 4) return 1; // Step 2: Train Scavengers (need at least 4)
+    if (!hasBarracks) return 2; // Step 3: Build Barracks
+    if (gruntCount < 2) return 3; // Step 4: Train Grunts
+    return 4; // Done — free play
+  }
+
+  private updateBuildGuide(): void {
+    if (this.guideDismissed || !this.guidePanel) return;
+
+    const step = this.getGuideStep();
+    const steps = HUDScene.BUILD_GUIDE_STEPS;
+
+    if (step >= steps.length - 1) {
+      // "Done" step — show briefly then hide
+      const doneStep = steps[steps.length - 1];
+      this.guideStepText.setText(doneStep.label);
+      this.guideDescText.setText(doneStep.desc);
+      // Auto-dismiss after 4 seconds
+      if (!this.guideDismissed) {
+        this.guideDismissed = true;
+        this.time.delayedCall(4000, () => {
+          this.tweens.add({
+            targets: this.guidePanel,
+            alpha: 0,
+            duration: 800,
+            ease: "Power2",
+            onComplete: () => this.guidePanel?.setVisible(false),
+          });
+        });
+      }
+      return;
+    }
+
+    const current = steps[step];
+    this.guideStepText.setText(current.label);
+    this.guideDescText.setText(current.desc);
+    this.guidePanel.setVisible(true);
+
+    // Pulse animation for attention
+    if (!this.guidePanel.getData("pulsing")) {
+      this.guidePanel.setData("pulsing", true);
+      this.tweens.add({
+        targets: this.guidePanel,
+        alpha: { from: 0.85, to: 1 },
+        duration: 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+    }
   }
 
   // ══════════════════════════════════════════════════════════
