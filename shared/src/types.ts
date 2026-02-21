@@ -2,6 +2,8 @@
 // Polymer Wars — Shared TypeScript Types
 // ═══════════════════════════════════════════════════════════════
 
+import type { FactionId } from "./factions.js";
+
 // ── Enums ──
 
 export enum BuildingType {
@@ -144,6 +146,7 @@ export interface UnitData {
   targetY?: number;
   kills?: number; // kill count for veterancy
   veterancy?: VeterancyRank; // current veterancy rank
+  factionId?: FactionId; // owner's faction for rendering glow color
 }
 
 export interface BuildingData {
@@ -165,6 +168,7 @@ export interface PlayerData {
   name: string;
   color: number;
   teamId?: number;
+  factionId?: FactionId; // selected faction
   resources: PlayerResources;
   isEliminated: boolean;
   pollution: number;
@@ -195,7 +199,7 @@ export interface RoomInfo {
   id: string;
   name: string;
   hostId: number;
-  players: { id: number; name: string; ready: boolean; teamId?: number }[];
+  players: { id: number; name: string; ready: boolean; teamId?: number; factionId?: FactionId }[];
   maxPlayers: number;
   gameMode: GameMode;
   isStarted: boolean;

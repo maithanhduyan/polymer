@@ -1,6 +1,21 @@
 export { BALANCE } from "./constants.js";
 export type { Balance } from "./constants.js";
 export {
+  FactionId,
+  FACTIONS,
+  getFaction,
+  getFactionBonus,
+  getAllFactionIds,
+  getFactionGlowColor,
+  applyFactionBonus,
+  applyFactionBonusByKey,
+} from "./factions.js";
+export type {
+  FactionBonus,
+  FactionConfig,
+  CommanderData,
+} from "./factions.js";
+export {
   ClientMessageType,
   ServerMessageType,
 } from "./protocol.js";

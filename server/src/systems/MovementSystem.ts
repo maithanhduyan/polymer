@@ -1,9 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
-// Polymer Wars — Movement System
+// Polymer Wars — Movement System (FixedMath deterministic)
 // ═══════════════════════════════════════════════════════════════
 
 import { BALANCE, UnitType } from "@polymer/shared";
 import type { GameState } from "../game/GameState.js";
+import { FixedMath } from "../utils/FixedMath.js";
 
 /** Get speed for a unit type */
 function getUnitSpeed(type: UnitType): number {
@@ -16,6 +17,8 @@ export function tickMovementSystem(
   speedMultipliers?: Map<number, number>,
   isBlocked?: (x: number, y: number) => boolean,
 ): void {
+  const tickRate = FixedMath.fromInt(BALANCE.TICK_RATE);
+
   for (const unit of state.units.values()) {
     if (!unit.path || !unit.pathIndex || unit.pathIndex >= unit.path.length) continue;
 
@@ -29,20 +32,31 @@ export function tickMovementSystem(
       continue;
     }
 
-    let speed = getUnitSpeed(unit.type);
+    let speedFixed = FixedMath.fromFloat(getUnitSpeed(unit.type));
     // Apply pollution speed debuff
     const multiplier = speedMultipliers?.get(unit.ownerId);
     if (multiplier !== undefined) {
-      speed *= multiplier;
+      speedFixed = FixedMath.mul(speedFixed, FixedMath.fromFloat(multiplier));
     }
-    const movePerTick = speed / BALANCE.TICK_RATE; // tiles per tick
+    // Apply faction speed bonus
+    const player = (state as any)._factionSpeedLookup?.get(unit.ownerId);
+    if (player !== undefined && player !== 1) {
+      speedFixed = FixedMath.mul(speedFixed, FixedMath.fromFloat(player));
+    }
+
+    const movePerTick = FixedMath.div(speedFixed, tickRate); // tiles per tick
     const target = unit.path[unit.pathIndex];
 
-    const dx = target.x - unit.x;
-    const dy = target.y - unit.y;
-    const dist = Math.sqrt(dx * dx + dy * dy);
+    const dxF = FixedMath.fromFloat(target.x - unit.x);
+    const dyF = FixedMath.fromFloat(target.y - unit.y);
+    const dist = FixedMath.distance(
+      FixedMath.fromFloat(unit.x),
+      FixedMath.fromFloat(unit.y),
+      FixedMath.fromFloat(target.x),
+      FixedMath.fromFloat(target.y),
+    );
 
-    if (dist <= movePerTick) {
+    if (FixedMath.lte(dist, movePerTick)) {
       unit.x = target.x;
       unit.y = target.y;
       unit.pathIndex++;
@@ -55,8 +69,10 @@ export function tickMovementSystem(
         unit.targetY = undefined;
       }
     } else {
-      unit.x += (dx / dist) * movePerTick;
-      unit.y += (dy / dist) * movePerTick;
+      // Normalize direction and multiply by movePerTick
+      const invDist = FixedMath.div(movePerTick, dist);
+      unit.x += FixedMath.toFloat(FixedMath.mul(dxF, invDist));
+      unit.y += FixedMath.toFloat(FixedMath.mul(dyF, invDist));
     }
   }
 }

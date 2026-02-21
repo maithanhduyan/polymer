@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// Polymer Wars — Resource System
+// Polymer Wars — Resource System (Phase 6: Faction bonuses)
 // ═══════════════════════════════════════════════════════════════
 
 import { BuildingType, BALANCE } from "@polymer/shared";
@@ -22,7 +22,12 @@ export function tickResourceSystem(state: GameState, players: Map<number, Player
       building.productionTick = 0;
       const player = players.get(building.ownerId);
       if (player && !player.isEliminated) {
-        player.resources.softPlastic += BALANCE.PROCESSOR_BASE_RATE;
+        let production: number = BALANCE.PROCESSOR_BASE_RATE;
+        // Apply faction resource production bonus
+        if (player.factionBonus) {
+          production = Math.round(production * player.factionBonus.productionMultiplier);
+        }
+        player.resources.softPlastic += production;
       }
     }
   }

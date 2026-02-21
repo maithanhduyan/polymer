@@ -5,6 +5,7 @@
 import {
   ClientMessageType,
   type BuildingType,
+  type FactionId,
   type GameMode,
   type PingType,
   type SuperWeaponType,
@@ -32,6 +33,10 @@ export class CommandSender {
 
   startGame(): void {
     this.socket.send({ type: ClientMessageType.START_GAME });
+  }
+
+  selectFaction(factionId: FactionId): void {
+    this.socket.send({ type: ClientMessageType.FACTION_SELECT, factionId });
   }
 
   moveUnits(unitIds: number[], targetX: number, targetY: number): void {

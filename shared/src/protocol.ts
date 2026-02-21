@@ -18,6 +18,7 @@ import type {
   AllianceData,
   VeterancyRank,
 } from "./types.js";
+import type { FactionId } from "./factions.js";
 
 // ── Client → Server Messages ──
 
@@ -45,6 +46,9 @@ export enum ClientMessageType {
   RECONNECT = "reconnect",
   CHAT = "chat",
   PING = "ping",
+
+  // Faction
+  FACTION_SELECT = "faction_select",
 
   // Auth
   LOGIN = "login",
@@ -86,6 +90,8 @@ export type ClientMessage =
   | { type: ClientMessageType.RECONNECT; roomId: string; token: string }
   | { type: ClientMessageType.CHAT; message: string }
   | { type: ClientMessageType.PING; pingType: PingType; x: number; y: number }
+  // Faction
+  | { type: ClientMessageType.FACTION_SELECT; factionId: FactionId }
   // Auth
   | { type: ClientMessageType.LOGIN; username: string; password: string }
   | { type: ClientMessageType.REGISTER; username: string; password: string; displayName: string }
@@ -137,6 +143,11 @@ export enum ServerMessageType {
   KILL_FEED = "kill_feed",
   COMBAT_NUMBER = "combat_number",
 
+  // Faction
+  FACTION_CONFIRMED = "faction_confirmed",
+  FACTION_REJECTED = "faction_rejected",
+  FACTION_LIST = "faction_list",
+
   // Auth
   AUTH_SUCCESS = "auth_success",
   AUTH_ERROR = "auth_error",
@@ -159,7 +170,7 @@ export type ServerMessage =
   | { type: ServerMessageType.ROOM_LEFT }
   | {
       type: ServerMessageType.ROOM_UPDATE;
-      players: { id: number; name: string; ready: boolean; teamId?: number }[];
+      players: { id: number; name: string; ready: boolean; teamId?: number; factionId?: import("./factions.js").FactionId }[];
     }
   | { type: ServerMessageType.GAME_STARTING; state: GameStateSnapshot }
   | { type: ServerMessageType.ERROR; message: string }
@@ -196,6 +207,10 @@ export type ServerMessage =
   | { type: ServerMessageType.MAP_SCAR_CREATED; scar: MapScar }
   | { type: ServerMessageType.KILL_FEED; entry: KillFeedEntry }
   | { type: ServerMessageType.COMBAT_NUMBER; targetId: number; x: number; y: number; damage: number; isCrit: boolean }
+  // Faction
+  | { type: ServerMessageType.FACTION_CONFIRMED; playerId: number; factionId: FactionId }
+  | { type: ServerMessageType.FACTION_REJECTED; reason: string }
+  | { type: ServerMessageType.FACTION_LIST; factions: { id: FactionId; name: string; taken: boolean }[] }
   // Auth
   | { type: ServerMessageType.AUTH_SUCCESS; token: string; account: import("./types.js").PlayerAccount }
   | { type: ServerMessageType.AUTH_ERROR; message: string }

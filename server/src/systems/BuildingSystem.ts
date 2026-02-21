@@ -55,17 +55,25 @@ export function placeBuilding(
 
   const cost = BUILDING_COSTS[buildingType];
   if (!cost) return null;
-  if (!player.spend(cost.soft, cost.hard)) return null;
+  // Apply faction building cost multiplier
+  const costMul = player.factionBonus?.buildingCostMultiplier ?? 1;
+  const softCost = Math.round(cost.soft * costMul);
+  const hardCost = Math.round(cost.hard * costMul);
+  if (!player.spend(softCost, hardCost)) return null;
 
   // Check no overlapping buildings
   for (const existing of state.buildings.values()) {
     if (Math.abs(existing.x - x) < 2 && Math.abs(existing.y - y) < 2) {
-      // Refund
-      player.resources.softPlastic += cost.soft;
-      player.resources.hardPlastic += cost.hard;
+      // Refund (faction-adjusted cost)
+      player.resources.softPlastic += softCost;
+      player.resources.hardPlastic += hardCost;
       return null;
     }
   }
+
+  // Apply faction HP multiplier to building
+  const hpMul = player.factionBonus?.hpMultiplier ?? 1;
+  const finalHp = Math.round(cost.hp * hpMul);
 
   const building: ServerBuilding = {
     id: nextEntityId(),
@@ -73,8 +81,8 @@ export function placeBuilding(
     ownerId: player.id,
     x,
     y,
-    hp: cost.hp,
-    maxHp: cost.hp,
+    hp: finalHp,
+    maxHp: finalHp,
     isConstructing: true,
     trainingQueue: [],
     productionTick: 0,

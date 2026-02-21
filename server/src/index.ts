@@ -24,9 +24,47 @@ const server = Bun.serve<SocketData>({
   fetch(req, server) {
     const url = new URL(req.url);
 
-    // Health check
+    // Health check (enhanced with metrics)
     if (url.pathname === "/health") {
-      return new Response("OK", { status: 200 });
+      const roomList = roomManager.getRoomList();
+      const totalPlayers = roomList.reduce((acc, r) => acc + r.players, 0);
+      const mem = process.memoryUsage();
+      return Response.json({
+        status: "ok",
+        uptime: Math.floor(process.uptime()),
+        rooms: roomList.length,
+        players: totalPlayers,
+        memoryMB: Math.round(mem.heapUsed / 1024 / 1024),
+        version: "6.0.0",
+      });
+    }
+
+    // Prometheus-compatible metrics endpoint
+    if (url.pathname === "/metrics") {
+      const rooms = roomManager.getRoomList();
+      const totalPlayers = rooms.reduce((acc, r) => acc + r.players, 0);
+      const mem = process.memoryUsage();
+      const lines = [
+        "# HELP polymer_rooms_total Number of active game rooms",
+        "# TYPE polymer_rooms_total gauge",
+        `polymer_rooms_total ${rooms.length}`,
+        "# HELP polymer_players_total Number of connected players",
+        "# TYPE polymer_players_total gauge",
+        `polymer_players_total ${totalPlayers}`,
+        "# HELP polymer_uptime_seconds Server uptime in seconds",
+        "# TYPE polymer_uptime_seconds gauge",
+        `polymer_uptime_seconds ${Math.floor(process.uptime())}`,
+        "# HELP polymer_memory_heap_bytes Heap memory used",
+        "# TYPE polymer_memory_heap_bytes gauge",
+        `polymer_memory_heap_bytes ${mem.heapUsed}`,
+        "# HELP polymer_memory_rss_bytes RSS memory",
+        "# TYPE polymer_memory_rss_bytes gauge",
+        `polymer_memory_rss_bytes ${mem.rss}`,
+      ];
+      return new Response(lines.join("\n") + "\n", {
+        status: 200,
+        headers: { "Content-Type": "text/plain; version=0.0.4" },
+      });
     }
 
     // Room list API

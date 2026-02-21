@@ -106,10 +106,45 @@ services:
     networks:
       - polymer-net
 
+  # ── Prometheus (Monitoring) ──
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: polymer-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - server
+    restart: unless-stopped
+    networks:
+      - polymer-net
+
+  # ── Grafana (Dashboards) ──
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: polymer-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: polymer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - polymer-net
+
 volumes:
   postgres-data:
   redis-data:
   rabbitmq-data:
+  prometheus-data:
+  grafana-data:
 
 networks:
   polymer-net:

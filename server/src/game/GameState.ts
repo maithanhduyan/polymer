@@ -43,14 +43,19 @@ export class GameState {
 
   /** Place starting HQ for a player */
   placeStartingHQ(player: Player, x: number, y: number): ServerBuilding {
+    let baseHp: number = BALANCE.HQ_HP[0];
+    // Apply faction building HP bonus
+    if (player.factionBonus) {
+      baseHp = Math.round(baseHp * player.factionBonus.hpMultiplier);
+    }
     const building: ServerBuilding = {
       id: nextEntityId(),
       type: BuildingType.HQ,
       ownerId: player.id,
       x,
       y,
-      hp: BALANCE.HQ_HP[0],
-      maxHp: BALANCE.HQ_HP[0],
+      hp: baseHp,
+      maxHp: baseHp,
       tier: 1,
       isConstructing: false,
       trainingQueue: [],
@@ -62,14 +67,20 @@ export class GameState {
   /** Spawn a starting scavenger for a player */
   spawnStartingUnit(player: Player, x: number, y: number): ServerUnit {
     const stats = BALANCE.UNITS.SCAVENGER;
+    let baseHp: number = stats.hp;
+    // Apply faction unit HP bonus
+    if (player.factionBonus) {
+      baseHp = Math.round(baseHp * player.factionBonus.hpMultiplier);
+    }
     const unit: ServerUnit = {
       id: nextEntityId(),
       type: UnitType.SCAVENGER,
       ownerId: player.id,
       x,
       y,
-      hp: stats.hp,
-      maxHp: stats.hp,
+      hp: baseHp,
+      maxHp: baseHp,
+      factionId: player.factionId ?? undefined,
     };
     this.units.set(unit.id, unit);
     return unit;

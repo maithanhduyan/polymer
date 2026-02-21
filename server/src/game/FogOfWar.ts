@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import type { GameState } from "./GameState.js";
+import type { Player } from "../room/Player.js";
 
 const UNIT_VISION_RADIUS = 5; // tiles
 const BUILDING_VISION_RADIUS = 8;
@@ -24,7 +25,7 @@ export class FogOfWar {
   }
 
   /** Recompute visibility for all players based on current units/buildings */
-  update(state: GameState): void {
+  update(state: GameState, players?: Map<number, Player>): void {
     // Reset all to false
     for (const grid of this.visibility.values()) {
       for (let y = 0; y < this.mapSize; y++) {
@@ -34,14 +35,18 @@ export class FogOfWar {
       }
     }
 
-    // Reveal around units
+    // Reveal around units (apply faction vision multiplier)
     for (const unit of state.units.values()) {
-      this.revealCircle(unit.ownerId, unit.x, unit.y, UNIT_VISION_RADIUS);
+      const owner = players?.get(unit.ownerId);
+      const visMul = owner?.factionBonus?.visionMultiplier ?? 1;
+      this.revealCircle(unit.ownerId, unit.x, unit.y, Math.round(UNIT_VISION_RADIUS * visMul));
     }
 
-    // Reveal around buildings
+    // Reveal around buildings (apply faction vision multiplier)
     for (const building of state.buildings.values()) {
-      this.revealCircle(building.ownerId, building.x, building.y, BUILDING_VISION_RADIUS);
+      const owner = players?.get(building.ownerId);
+      const visMul = owner?.factionBonus?.visionMultiplier ?? 1;
+      this.revealCircle(building.ownerId, building.x, building.y, Math.round(BUILDING_VISION_RADIUS * visMul));
     }
   }
 

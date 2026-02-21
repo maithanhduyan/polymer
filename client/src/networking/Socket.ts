@@ -112,6 +112,11 @@ export class Socket {
     this.handlers.push(handler);
   }
 
+  removeHandler(handler: MessageHandler): void {
+    const idx = this.handlers.indexOf(handler);
+    if (idx !== -1) this.handlers.splice(idx, 1);
+  }
+
   disconnect(): void {
     this.shouldReconnect = false;
     this.ws?.close();

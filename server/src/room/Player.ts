@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { BALANCE, type PlayerData, type PlayerResources } from "@polymer/shared";
+import { type FactionId, type FactionBonus, getFactionBonus } from "@polymer/shared";
 import type { ServerWebSocket } from "bun";
 import type { SocketData } from "../networking/MessageHandler.js";
 import { randomBytes } from "crypto";
@@ -22,6 +23,10 @@ export class Player {
   reconnectToken: string;
   ws: ServerWebSocket<SocketData> | null;
 
+  // Phase 6: Faction
+  factionId: FactionId | null;
+  private _factionBonus: FactionBonus | null;
+
   constructor(id: number, name: string, color: number, ws: ServerWebSocket<SocketData> | null) {
     this.id = id;
     this.name = name;
@@ -38,6 +43,19 @@ export class Player {
     this.disconnectedAtTick = 0;
     this.reconnectToken = randomBytes(16).toString("hex");
     this.ws = ws;
+    this.factionId = null;
+    this._factionBonus = null;
+  }
+
+  /** Set faction and cache bonuses */
+  selectFaction(factionId: FactionId): void {
+    this.factionId = factionId;
+    this._factionBonus = getFactionBonus(factionId);
+  }
+
+  /** Get cached faction bonus (null if no faction selected) */
+  get factionBonus(): FactionBonus | null {
+    return this._factionBonus;
   }
 
   canAfford(softCost: number, hardCost: number): boolean {
@@ -57,6 +75,7 @@ export class Player {
       name: this.name,
       color: this.color,
       teamId: this.teamId,
+      factionId: this.factionId ?? undefined,
       resources: { ...this.resources },
       isEliminated: this.isEliminated,
       pollution: this.pollution,

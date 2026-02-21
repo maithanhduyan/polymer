@@ -56,7 +56,9 @@ export class PollutionSystem {
         if (building.isConstructing) continue;
         const player = players.get(building.ownerId);
         if (player && !player.isEliminated) {
-          player.pollution += 1;
+          // Apply faction pollution multiplier (lower = less pollution)
+          const pollMul = player.factionBonus?.pollutionMultiplier ?? 1;
+          player.pollution += 1 * pollMul;
         }
       }
     }

@@ -6,11 +6,13 @@ import Phaser from "phaser";
 import { BootScene } from "./scenes/BootScene.js";
 import { LoginScene } from "./scenes/LoginScene.js";
 import { MenuScene } from "./scenes/MenuScene.js";
+import { FactionSelectScene } from "./scenes/FactionSelectScene.js";
 import { GameScene } from "./scenes/GameScene.js";
 import { HUDScene } from "./scenes/HUDScene.js";
+import { registerGlowPipelines } from "./rendering/GlowPipeline.js";
 
 const config: Phaser.Types.Core.GameConfig = {
-  type: Phaser.AUTO,
+  type: Phaser.WEBGL, // Required for custom pipelines
   parent: "game-container",
   width: window.innerWidth,
   height: window.innerHeight,
@@ -20,7 +22,7 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.RESIZE,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, LoginScene, MenuScene, GameScene, HUDScene],
+  scene: [BootScene, LoginScene, MenuScene, FactionSelectScene, GameScene, HUDScene],
   input: {
     mouse: {
       preventDefaultWheel: true,
@@ -29,6 +31,9 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 // Launch the game
-new Phaser.Game(config);
+const game = new Phaser.Game(config);
 
-console.log("⚔️ Polymer Wars — Client initialized");
+// Register glow/bloom post-FX pipelines (Phase 6: Glowing Wasteland)
+registerGlowPipelines(game);
+
+console.log("⚔️ Polymer Wars — Client initialized (Phase 6: Glow Enabled)");

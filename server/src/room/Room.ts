@@ -14,6 +14,9 @@ import {
   type TeamAssignment,
   type KothState,
   type PingType,
+  getAllFactionIds,
+  getFaction,
+  getFactionGlowColor,
 } from "@polymer/shared";
 import type { ServerWebSocket } from "bun";
 import { GameLoop } from "../game/GameLoop.js";
@@ -36,6 +39,7 @@ import { createDayNightState, tickDayNightSystem, type DayNightState } from "../
 import { tickVeterancyRegen } from "../systems/VeterancySystem.js";
 import { createPingSystemState, tryCreatePing, tickPingSystem, type PingSystemState } from "../systems/PingSystem.js";
 import { createScarSystemState, createBuildingRubble, createWreckage, tickScarSystem, type ScarSystemState } from "../systems/MapScarSystem.js";
+import { ReplayRecorder, type ReplayPlayerInfo } from "../game/ReplayRecorder.js";
 import type { SocketData } from "../networking/MessageHandler.js";
 import { distance } from "@polymer/shared";
 import { SpatialHash } from "../utils/SpatialHash.js";
@@ -62,6 +66,7 @@ export class Room {
   private dayNightState: DayNightState | null = null;
   private pingState: PingSystemState | null = null;
   private scarState: ScarSystemState | null = null;
+  private replayRecorder: ReplayRecorder | null = null;
   private _isStarted = false;
   private teams: TeamAssignment[] = [];
   private kothState: KothState | null = null;
@@ -271,6 +276,23 @@ export class Room {
     });
     this.gameLoop.start();
 
+    // Start replay recorder
+    const replayPlayers: ReplayPlayerInfo[] = Array.from(this.players.values()).map((p) => ({
+      id: p.id,
+      name: p.name,
+      factionId: p.factionId,
+      teamId: p.teamId,
+      accountId: this.playerAccountMap.get(p.id)?.accountId ?? null,
+    }));
+    this.replayRecorder = new ReplayRecorder(
+      this.id,
+      this.gameMode,
+      mapSeed,
+      BALANCE.TICK_RATE,
+      replayPlayers,
+    );
+    this.replayRecorder.start();
+
     console.log(`[Room ${this.id}] Game started with ${this.players.size} players (${this.gameMode})`);
     return true;
   }
@@ -337,6 +359,11 @@ export class Room {
 
     if (player.isEliminated) return;
 
+    // Record command for replay
+    if (this.replayRecorder?.recording && this.gameState) {
+      this.replayRecorder.recordCommand(this.gameState.tick, playerId, msg);
+    }
+
     switch (msg.type) {
       case ClientMessageType.SET_READY:
         player.isReady = msg.ready;
@@ -346,6 +373,47 @@ export class Room {
       case ClientMessageType.START_GAME:
         if (playerId === this.hostId) {
           this.startGame();
+        }
+        break;
+
+      case ClientMessageType.FACTION_SELECT:
+        if (!this.isStarted) {
+          const factionId = msg.factionId;
+          // Validate faction exists
+          const allFactions = getAllFactionIds();
+          if (!allFactions.includes(factionId)) {
+            sendMessage(player.ws!, {
+              type: ServerMessageType.FACTION_REJECTED,
+              reason: "Invalid faction",
+            });
+            break;
+          }
+          // Check if faction is already taken by another player in this room
+          const isTaken = Array.from(this.players.values()).some(
+            (p) => p.id !== playerId && p.factionId === factionId,
+          );
+          if (isTaken) {
+            sendMessage(player.ws!, {
+              type: ServerMessageType.FACTION_REJECTED,
+              reason: "Faction already taken",
+            });
+            break;
+          }
+          player.selectFaction(factionId);
+          // Use faction glow color as player color
+          const glowColor = getFactionGlowColor(factionId);
+          if (glowColor) {
+            // Convert hex string "#00F5FF" to number 0x00F5FF
+            (player as any).color = parseInt(glowColor.replace("#", ""), 16);
+          }
+          this.broadcastAll({
+            type: ServerMessageType.FACTION_CONFIRMED,
+            playerId: player.id,
+            factionId,
+          });
+          // Send updated faction list to all players
+          this.broadcastFactionList();
+          this.broadcastRoomUpdate();
         }
         break;
 
@@ -681,7 +749,7 @@ export class Room {
     for (const unit of state.units.values()) {
       unitHash.insert(unit);
     }
-    const combatResult = tickCombatSystem(state, alliedPairs, unitHash);
+    const combatResult = tickCombatSystem(state, alliedPairs, unitHash, players);
     for (const evt of combatResult.events) {
       if (evt.type === "unit_died") {
         this.broadcastAll({ type: ServerMessageType.UNIT_DIED, unitId: evt.id });
@@ -885,7 +953,7 @@ export class Room {
 
     // 10. Fog of War
     if (this.fogOfWar) {
-      this.fogOfWar.update(state);
+      this.fogOfWar.update(state, players);
       // Earthquake: reveal all bunker turrets to all players
       if (this.eventSystem?.areBunkersRevealed(state.tick)) {
         for (const building of state.buildings.values()) {
@@ -1179,7 +1247,27 @@ export class Room {
         name: p.name,
         ready: p.isReady,
         teamId: p.teamId,
+        factionId: p.factionId ?? undefined,
       })),
+    });
+  }
+
+  /** Send available faction list to all players in lobby */
+  private broadcastFactionList(): void {
+    const allFactions = getAllFactionIds();
+    const takenFactions = new Set(
+      Array.from(this.players.values())
+        .filter((p) => p.factionId !== null)
+        .map((p) => p.factionId),
+    );
+    const factionList = allFactions.map((id) => ({
+      id,
+      name: getFaction(id)?.name ?? id,
+      taken: takenFactions.has(id),
+    }));
+    this.broadcastAll({
+      type: ServerMessageType.FACTION_LIST,
+      factions: factionList,
     });
   }
 
@@ -1197,6 +1285,19 @@ export class Room {
   /** Record match result for history + ELO after GAME_OVER */
   private recordGame(winnerId: number, winnerTeamId: number | null): void {
     if (!this.matchStartedAt) return;
+
+    // Stop replay recording
+    if (this.replayRecorder?.recording && this.gameState) {
+      const replay = this.replayRecorder.stop(this.gameState.tick, winnerId);
+      // Async compress and save replay (fire-and-forget)
+      ReplayRecorder.compress(replay).then((compressed) => {
+        const filePath = `logs/replays/${this.id}.replay.gz`;
+        Bun.write(filePath, compressed).catch((e) =>
+          console.error(`[Room ${this.id}] Failed to save replay:`, e),
+        );
+        console.log(`[Room ${this.id}] Replay saved: ${compressed.length} bytes`);
+      }).catch((e) => console.error(`[Room ${this.id}] Replay compression failed:`, e));
+    }
 
     const endedAt = new Date();
 

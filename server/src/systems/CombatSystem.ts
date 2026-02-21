@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// Polymer Wars — Combat System
+// Polymer Wars — Combat System (FixedMath deterministic + factions)
 // ═══════════════════════════════════════════════════════════════
 
 import { BALANCE, BuildingType, UnitType, VeterancyRank } from "@polymer/shared";
@@ -8,6 +8,8 @@ import { distance } from "@polymer/shared";
 import type { SpatialHash } from "../utils/SpatialHash.js";
 import { getDamageMultiplier, registerKill } from "./VeterancySystem.js";
 import type { VeterancyEvent } from "./VeterancySystem.js";
+import { FixedMath } from "../utils/FixedMath.js";
+import type { Player } from "../room/Player.js";
 
 /** Get DPS for a unit type from balance constants */
 function getUnitDps(type: UnitType): number {
@@ -41,10 +43,11 @@ export function tickCombatSystem(
   state: GameState,
   alliedPairs?: Set<string>,
   unitSpatialHash?: SpatialHash<ServerUnit>,
+  players?: Map<number, Player>,
 ): CombatResult {
   const events: CombatEvent[] = [];
   const veterancyPromotions: VeterancyEvent[] = [];
-  const damagePerTick = 1 / BALANCE.TICK_RATE; // DPS → damage per tick
+  const damagePerTickF = FixedMath.div(FixedMath.ONE, FixedMath.fromInt(BALANCE.TICK_RATE)); // 1/TICK_RATE
 
   // Helper: check if two owners are allied
   const areAllied = (a: number, b: number): boolean => {
@@ -54,9 +57,16 @@ export function tickCombatSystem(
   };
 
   /** Apply veterancy damage bonus to raw DPS. */
+  /** Apply veterancy + faction damage bonus to raw DPS. */
   const applyVeterancy = (baseDps: number, unit: ServerUnit): number => {
     const rank = unit.veterancy ?? VeterancyRank.ROOKIE;
-    return baseDps * getDamageMultiplier(rank);
+    let effective = baseDps * getDamageMultiplier(rank);
+    // Apply faction damage bonus
+    const owner = players?.get(unit.ownerId);
+    if (owner?.factionBonus) {
+      effective *= owner.factionBonus.damageMultiplier;
+    }
+    return effective;
   };
 
   /** Register a kill on the attacker and collect any promotion event. */
@@ -94,7 +104,9 @@ export function tickCombatSystem(
           continue;
         }
         const effectiveDps = applyVeterancy(dps, unit);
-        const dmg = effectiveDps * damagePerTick;
+        const dpsF = FixedMath.fromFloat(effectiveDps);
+        const dmgF = FixedMath.mul(dpsF, damagePerTickF);
+        const dmg = FixedMath.toFloat(dmgF);
         targetUnit.hp -= dmg;
         events.push({ type: "damage_dealt", id: targetUnit.id, attackerId: unit.id, damage: dmg, x: targetUnit.x, y: targetUnit.y });
         if (targetUnit.hp <= 0) {
@@ -121,7 +133,9 @@ export function tickCombatSystem(
           continue;
         }
         const effectiveDps = applyVeterancy(dps, unit);
-        const dmg = effectiveDps * damagePerTick;
+        const dpsF = FixedMath.fromFloat(effectiveDps);
+        const dmgF = FixedMath.mul(dpsF, damagePerTickF);
+        const dmg = FixedMath.toFloat(dmgF);
         targetBuilding.hp -= dmg;
         events.push({ type: "damage_dealt", id: targetBuilding.id, attackerId: unit.id, damage: dmg, x: targetBuilding.x, y: targetBuilding.y });
         if (targetBuilding.hp <= 0) {
@@ -213,7 +227,8 @@ export function tickCombatSystem(
     }
 
     if (nearest) {
-      nearest.hp -= turretDps * damagePerTick;
+      const turretDmgF = FixedMath.mul(FixedMath.fromFloat(turretDps), damagePerTickF);
+      nearest.hp -= FixedMath.toFloat(turretDmgF);
       if (nearest.hp <= 0) {
         events.push({ type: "unit_died", id: nearest.id });
         state.removeUnit(nearest.id);

@@ -54,14 +54,20 @@ export function tickTrainingSystem(
       const stats = BALANCE.UNITS[key];
       if (!stats) continue;
 
+      // Apply faction HP multiplier to new units
+      const owner = _players.get(building.ownerId);
+      const hpMul = owner?.factionBonus?.hpMultiplier ?? 1;
+      const finalHp = Math.round(stats.hp * hpMul);
+
       const unit = {
         id: nextEntityId(),
         type: front.unitType,
         ownerId: building.ownerId,
+        factionId: owner?.factionId ?? undefined,
         x: building.x + 1,
         y: building.y + 1,
-        hp: stats.hp,
-        maxHp: stats.hp,
+        hp: finalHp,
+        maxHp: finalHp,
       };
 
       state.units.set(unit.id, unit);
@@ -101,11 +107,14 @@ export function queueTraining(
   if (infantryTypes.includes(unitType) && !isBarracks) return false;
   if (vehicleTypes.includes(unitType) && !isFactory) return false;
 
-  // Check cost
+  // Check cost (apply faction unit cost multiplier)
   const key = unitType.toUpperCase().replace(/ /g, "_") as keyof typeof BALANCE.UNITS;
   const stats = BALANCE.UNITS[key];
   if (!stats) return false;
-  if (!player.spend(stats.costSoft, stats.costHard)) return false;
+  const costMul = player.factionBonus?.unitCostMultiplier ?? 1;
+  const softCost = Math.round(stats.costSoft * costMul);
+  const hardCost = Math.round(stats.costHard * costMul);
+  if (!player.spend(softCost, hardCost)) return false;
 
   // Add to queue
   if (!building.trainingQueue) building.trainingQueue = [];
