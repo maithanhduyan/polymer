@@ -45,7 +45,7 @@ export class SuperWeaponSystem {
     // Check cost
     const cost = this.getWeaponCost(weaponType);
     if (!player.canAfford(0, cost)) {
-      return { ok: false, reason: "Not enough Hard Plastic" };
+      return { ok: false, reason: "Not enough Electric" };
     }
 
     return { ok: true };

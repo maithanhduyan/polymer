@@ -8,35 +8,35 @@ import type { Player } from "../room/Player.js";
 import { nextEntityId } from "../utils/IdGenerator.js";
 
 interface BuildingCost {
-  soft: number;
-  hard: number;
+  plastic: number;
+  electric: number;
   hp: number;
 }
 
 const BUILDING_COSTS: Record<string, BuildingCost> = {
   [BuildingType.RESOURCE_PROCESSOR]: {
-    soft: BALANCE.PROCESSOR_COST_SOFT,
-    hard: BALANCE.PROCESSOR_COST_HARD,
+    plastic: BALANCE.PROCESSOR_COST_PLASTIC,
+    electric: BALANCE.PROCESSOR_COST_ELECTRIC,
     hp: BALANCE.PROCESSOR_HP,
   },
   [BuildingType.BARRACKS]: {
-    soft: BALANCE.BARRACKS_COST_SOFT,
-    hard: BALANCE.BARRACKS_COST_HARD,
+    plastic: BALANCE.BARRACKS_COST_PLASTIC,
+    electric: BALANCE.BARRACKS_COST_ELECTRIC,
     hp: BALANCE.BARRACKS_HP,
   },
   [BuildingType.VEHICLE_FACTORY]: {
-    soft: BALANCE.VEHICLE_FACTORY_COST_SOFT,
-    hard: BALANCE.VEHICLE_FACTORY_COST_HARD,
+    plastic: BALANCE.VEHICLE_FACTORY_COST_PLASTIC,
+    electric: BALANCE.VEHICLE_FACTORY_COST_ELECTRIC,
     hp: BALANCE.VEHICLE_FACTORY_HP,
   },
   [BuildingType.TOWER_TURRET]: {
-    soft: BALANCE.TOWER_TURRET_COST_SOFT,
-    hard: BALANCE.TOWER_TURRET_COST_HARD,
+    plastic: BALANCE.TOWER_TURRET_COST_PLASTIC,
+    electric: BALANCE.TOWER_TURRET_COST_ELECTRIC,
     hp: BALANCE.TOWER_TURRET_HP,
   },
   [BuildingType.BUNKER_TURRET]: {
-    soft: BALANCE.BUNKER_TURRET_COST_SOFT,
-    hard: BALANCE.BUNKER_TURRET_COST_HARD,
+    plastic: BALANCE.BUNKER_TURRET_COST_PLASTIC,
+    electric: BALANCE.BUNKER_TURRET_COST_ELECTRIC,
     hp: BALANCE.BUNKER_TURRET_HP,
   },
 };
@@ -57,16 +57,16 @@ export function placeBuilding(
   if (!cost) return null;
   // Apply faction building cost multiplier
   const costMul = player.factionBonus?.buildingCostMultiplier ?? 1;
-  const softCost = Math.round(cost.soft * costMul);
-  const hardCost = Math.round(cost.hard * costMul);
-  if (!player.spend(softCost, hardCost)) return null;
+  const plasticCost = Math.round(cost.plastic * costMul);
+  const electricCost = Math.round(cost.electric * costMul);
+  if (!player.spend(plasticCost, electricCost)) return null;
 
   // Check no overlapping buildings
   for (const existing of state.buildings.values()) {
     if (Math.abs(existing.x - x) < 2 && Math.abs(existing.y - y) < 2) {
       // Refund (faction-adjusted cost)
-      player.resources.softPlastic += softCost;
-      player.resources.hardPlastic += hardCost;
+      player.resources.plastic += plasticCost;
+      player.resources.electric += electricCost;
       return null;
     }
   }

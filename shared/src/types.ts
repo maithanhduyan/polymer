@@ -130,8 +130,8 @@ export interface Position {
 }
 
 export interface PlayerResources {
-  softPlastic: number;
-  hardPlastic: number;
+  plastic: number;
+  electric: number;
 }
 
 export interface UnitData {

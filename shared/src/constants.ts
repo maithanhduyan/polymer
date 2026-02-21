@@ -12,16 +12,16 @@ export const BALANCE = {
   MAX_UNITS_PER_PLAYER: 50,
 
   // ── Resources ──
-  STARTING_SOFT_PLASTIC: 300,
-  STARTING_HARD_PLASTIC: 100,
-  PROCESSOR_BASE_RATE: 1, // soft plastic per 5 seconds
+  STARTING_PLASTIC: 300,
+  STARTING_ELECTRIC: 100,
+  PROCESSOR_BASE_RATE: 1, // plastic per 5 seconds
   PROCESSOR_UPGRADE_MULTIPLIER: 1.5,
-  HARD_PLASTIC_REFINE_RATIO: 0.5, // 2 soft → 1 hard
+  ELECTRIC_REFINE_RATIO: 0.5, // 2 plastic → 1 electric
 
   // ── Building HP ──
   HQ_HP: [1000, 1500, 2000] as const, // per tier
-  HQ_UPGRADE_COST_SOFT: [0, 500, 1000] as const,
-  HQ_UPGRADE_COST_HARD: [0, 0, 200] as const,
+  HQ_UPGRADE_COST_PLASTIC: [0, 500, 1000] as const,
+  HQ_UPGRADE_COST_ELECTRIC: [0, 0, 200] as const,
   PROCESSOR_HP: 300,
   BARRACKS_HP: 400,
   VEHICLE_FACTORY_HP: 500,
@@ -32,28 +32,28 @@ export const BALANCE = {
   BUNKER_TURRET_DPS: 18,
   BUNKER_TURRET_RANGE: 6,
 
-  // ── Building Costs (Soft / Hard) ──
-  PROCESSOR_COST_SOFT: 150,
-  PROCESSOR_COST_HARD: 0,
-  BARRACKS_COST_SOFT: 200,
-  BARRACKS_COST_HARD: 50,
-  VEHICLE_FACTORY_COST_SOFT: 300,
-  VEHICLE_FACTORY_COST_HARD: 100,
-  TOWER_TURRET_COST_SOFT: 100,
-  TOWER_TURRET_COST_HARD: 30,
-  BUNKER_TURRET_COST_SOFT: 120,
-  BUNKER_TURRET_COST_HARD: 40,
+  // ── Building Costs (Plastic / Electric) ──
+  PROCESSOR_COST_PLASTIC: 150,
+  PROCESSOR_COST_ELECTRIC: 0,
+  BARRACKS_COST_PLASTIC: 200,
+  BARRACKS_COST_ELECTRIC: 50,
+  VEHICLE_FACTORY_COST_PLASTIC: 300,
+  VEHICLE_FACTORY_COST_ELECTRIC: 100,
+  TOWER_TURRET_COST_PLASTIC: 100,
+  TOWER_TURRET_COST_ELECTRIC: 30,
+  BUNKER_TURRET_COST_PLASTIC: 120,
+  BUNKER_TURRET_COST_ELECTRIC: 40,
 
   // ── Unit Stats ──
   UNITS: {
-    SCAVENGER: { costSoft: 30, costHard: 0, hp: 50, dps: 0, speed: 3, range: 0 },
-    GRUNT: { costSoft: 50, costHard: 0, hp: 100, dps: 10, speed: 3, range: 1 },
-    SHARPSHOOTER: { costSoft: 80, costHard: 20, hp: 60, dps: 15, speed: 2, range: 8 },
-    SUICIDE_BOMBER: { costSoft: 30, costHard: 30, hp: 40, dps: 80, speed: 4, range: 1 },
-    PLASTIC_BULLDOZER: { costSoft: 200, costHard: 100, hp: 400, dps: 25, speed: 1.5, range: 1 },
-    HOT_PLASTIC_SPRAYER: { costSoft: 150, costHard: 150, hp: 200, dps: 15, speed: 2, range: 4 },
-    RECYCLER_DRONE: { costSoft: 100, costHard: 50, hp: 80, dps: 0, speed: 5, range: 0 },
-    MUTANT: { costSoft: 0, costHard: 0, hp: 120, dps: 12, speed: 2, range: 1 },
+    SCAVENGER: { costPlastic: 30, costElectric: 0, hp: 50, dps: 0, speed: 3, range: 0 },
+    GRUNT: { costPlastic: 50, costElectric: 0, hp: 100, dps: 10, speed: 3, range: 1 },
+    SHARPSHOOTER: { costPlastic: 80, costElectric: 20, hp: 60, dps: 15, speed: 2, range: 8 },
+    SUICIDE_BOMBER: { costPlastic: 30, costElectric: 30, hp: 40, dps: 80, speed: 4, range: 1 },
+    PLASTIC_BULLDOZER: { costPlastic: 200, costElectric: 100, hp: 400, dps: 25, speed: 1.5, range: 1 },
+    HOT_PLASTIC_SPRAYER: { costPlastic: 150, costElectric: 150, hp: 200, dps: 15, speed: 2, range: 4 },
+    RECYCLER_DRONE: { costPlastic: 100, costElectric: 50, hp: 80, dps: 0, speed: 5, range: 0 },
+    MUTANT: { costPlastic: 0, costElectric: 0, hp: 120, dps: 12, speed: 2, range: 1 },
   } as const,
 
   // ── Pollution ──

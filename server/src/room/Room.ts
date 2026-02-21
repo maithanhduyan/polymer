@@ -462,22 +462,30 @@ export class Room {
 
       case ClientMessageType.MOVE:
         if (this.gameState && this.gameMap && validCoord(msg.targetX) && validCoord(msg.targetY)) {
+          // Formation offsets: spread units around target so they don't stack
+          const validUnits: ServerUnit[] = [];
           for (const unitId of msg.unitIds) {
             const unit = this.gameState.units.get(unitId);
-            if (unit && unit.ownerId === playerId) {
-              const path = this.gameMap.pathfinder.findPath(
-                { x: Math.round(unit.x), y: Math.round(unit.y) },
-                { x: Math.round(msg.targetX), y: Math.round(msg.targetY) },
-              );
-              if (path) {
-                unit.path = path;
-                unit.pathIndex = 1; // skip start position
-                unit.targetX = msg.targetX;
-                unit.targetY = msg.targetY;
-                unit.attackTargetId = undefined;
-                // Clear scavenger gather memory — manual move overrides auto-gather
-                unit.gatherFrom = undefined;
-              }
+            if (unit && unit.ownerId === playerId) validUnits.push(unit);
+          }
+          const offsets = this.computeFormationOffsets(validUnits.length);
+          for (let i = 0; i < validUnits.length; i++) {
+            const unit = validUnits[i];
+            const ox = msg.targetX + offsets[i].x;
+            const oy = msg.targetY + offsets[i].y;
+            const clampedX = Math.max(0, Math.min(BALANCE.MAP_SIZE - 1, Math.round(ox)));
+            const clampedY = Math.max(0, Math.min(BALANCE.MAP_SIZE - 1, Math.round(oy)));
+            const path = this.gameMap!.pathfinder.findPath(
+              { x: Math.round(unit.x), y: Math.round(unit.y) },
+              { x: clampedX, y: clampedY },
+            );
+            if (path) {
+              unit.path = path;
+              unit.pathIndex = 1;
+              unit.targetX = ox;
+              unit.targetY = oy;
+              unit.attackTargetId = undefined;
+              unit.gatherFrom = undefined;
             }
           }
         }
@@ -539,7 +547,10 @@ export class Room {
 
       case ClientMessageType.TRAIN:
         if (this.gameState) {
-          queueTraining(this.gameState, player, msg.buildingId, msg.unitType as UnitType);
+          const trainError = queueTraining(this.gameState, player, msg.buildingId, msg.unitType as UnitType);
+          if (trainError && player.ws) {
+            sendMessage(player.ws, { type: ServerMessageType.ERROR, message: trainError });
+          }
         }
         break;
 
@@ -550,9 +561,9 @@ export class Room {
             const currentTier = building.tier ?? 1;
             const nextTier = currentTier + 1;
             if (nextTier <= 3) {
-              const softCost = BALANCE.HQ_UPGRADE_COST_SOFT[nextTier - 1];
-              const hardCost = BALANCE.HQ_UPGRADE_COST_HARD[nextTier - 1];
-              if (player.spend(softCost, hardCost)) {
+              const plasticCost = BALANCE.HQ_UPGRADE_COST_PLASTIC[nextTier - 1];
+              const electricCost = BALANCE.HQ_UPGRADE_COST_ELECTRIC[nextTier - 1];
+              if (player.spend(plasticCost, electricCost)) {
                 building.tier = nextTier;
                 const hpMult = player.factionBonus?.hpMultiplier ?? 1;
                 const newMaxHp = Math.round(BALANCE.HQ_HP[nextTier - 1] * hpMult);
@@ -983,8 +994,8 @@ export class Room {
           sendMessage(player.ws, {
             type: ServerMessageType.RESOURCE_UPDATE,
             playerId: player.id,
-            soft: player.resources.softPlastic,
-            hard: player.resources.hardPlastic,
+            plastic: player.resources.plastic,
+            electric: player.resources.electric,
           });
         }
       }
@@ -1248,6 +1259,30 @@ export class Room {
         }
       }
     }
+  }
+
+  /** Compute formation offsets for N units so they spread around the target */
+  private computeFormationOffsets(count: number): { x: number; y: number }[] {
+    if (count <= 1) return [{ x: 0, y: 0 }];
+    const offsets: { x: number; y: number }[] = [];
+    // Place first unit at center
+    offsets.push({ x: 0, y: 0 });
+    // Spiral outward in concentric rings
+    let placed = 1;
+    let ring = 1;
+    while (placed < count) {
+      const spotsInRing = ring * 6; // hexagonal ring count
+      for (let i = 0; i < spotsInRing && placed < count; i++) {
+        const angle = (i / spotsInRing) * Math.PI * 2;
+        offsets.push({
+          x: Math.round(Math.cos(angle) * ring * 10) / 10,
+          y: Math.round(Math.sin(angle) * ring * 10) / 10,
+        });
+        placed++;
+      }
+      ring++;
+    }
+    return offsets;
   }
 
   private broadcastRoomUpdate(): void {

@@ -34,8 +34,8 @@ export class StateReceiver {
   units = new Map<number, UnitData>();
   buildings = new Map<number, BuildingData>();
   players: PlayerData[] = [];
-  softPlastic = 0;
-  hardPlastic = 0;
+  plastic = 0;
+  electric = 0;
   mapSeed = 0;
   isGameStarted = false;
   isGameOver = false;
@@ -160,8 +160,8 @@ export class StateReceiver {
 
       case ServerMessageType.RESOURCE_UPDATE:
         if (msg.playerId === this.playerId) {
-          this.softPlastic = msg.soft;
-          this.hardPlastic = msg.hard;
+          this.plastic = msg.plastic;
+          this.electric = msg.electric;
         }
         break;
 
@@ -337,8 +337,8 @@ export class StateReceiver {
 
     const me = state.players.find((p) => p.id === this.playerId);
     if (me) {
-      this.softPlastic = me.resources.softPlastic;
-      this.hardPlastic = me.resources.hardPlastic;
+      this.plastic = me.resources.plastic;
+      this.electric = me.resources.electric;
     }
   }
 }

@@ -23,46 +23,64 @@ interface HUDData {
 interface BuildingDef {
   type: BuildingType;
   label: string;
-  costSoft: number;
-  costHard: number;
+  costPlastic: number;
+  costElectric: number;
   hotkey: string;
+  description: string;
+  requires: string;
+  unlocks: string;
 }
 
 const BUILDINGS: BuildingDef[] = [
   {
     type: BuildingType.RESOURCE_PROCESSOR,
     label: "Processor",
-    costSoft: BALANCE.PROCESSOR_COST_SOFT,
-    costHard: BALANCE.PROCESSOR_COST_HARD,
+    costPlastic: BALANCE.PROCESSOR_COST_PLASTIC,
+    costElectric: BALANCE.PROCESSOR_COST_ELECTRIC,
     hotkey: "Q",
+    description: "Generates Plastic over time.\nPlace near garbage dumps\nfor scavenger delivery.",
+    requires: "HQ (Tier 1)",
+    unlocks: "Plastic income",
   },
   {
     type: BuildingType.BARRACKS,
     label: "Barracks",
-    costSoft: BALANCE.BARRACKS_COST_SOFT,
-    costHard: BALANCE.BARRACKS_COST_HARD,
+    costPlastic: BALANCE.BARRACKS_COST_PLASTIC,
+    costElectric: BALANCE.BARRACKS_COST_ELECTRIC,
     hotkey: "W",
+    description: "Trains infantry combat units:\nGrunt, Sharpshooter,\nSuicide Bomber.",
+    requires: "HQ (Tier 1)",
+    unlocks: "Infantry units",
   },
   {
     type: BuildingType.VEHICLE_FACTORY,
     label: "Vehicle Fac.",
-    costSoft: BALANCE.VEHICLE_FACTORY_COST_SOFT,
-    costHard: BALANCE.VEHICLE_FACTORY_COST_HARD,
+    costPlastic: BALANCE.VEHICLE_FACTORY_COST_PLASTIC,
+    costElectric: BALANCE.VEHICLE_FACTORY_COST_ELECTRIC,
     hotkey: "E",
+    description: "Produces heavy vehicles:\nBulldozer, Sprayer,\nRecycler Drone.",
+    requires: "HQ (Tier 2)",
+    unlocks: "Vehicle units",
   },
   {
     type: BuildingType.TOWER_TURRET,
     label: "Tower",
-    costSoft: BALANCE.TOWER_TURRET_COST_SOFT,
-    costHard: BALANCE.TOWER_TURRET_COST_HARD,
+    costPlastic: BALANCE.TOWER_TURRET_COST_PLASTIC,
+    costElectric: BALANCE.TOWER_TURRET_COST_ELECTRIC,
     hotkey: "R",
+    description: "Auto-attacks enemies in range.\nLong range, moderate DPS.\nGreat for base defense.",
+    requires: "HQ (Tier 1)",
+    unlocks: "Area defense",
   },
   {
     type: BuildingType.BUNKER_TURRET,
     label: "Bunker",
-    costSoft: BALANCE.BUNKER_TURRET_COST_SOFT,
-    costHard: BALANCE.BUNKER_TURRET_COST_HARD,
+    costPlastic: BALANCE.BUNKER_TURRET_COST_PLASTIC,
+    costElectric: BALANCE.BUNKER_TURRET_COST_ELECTRIC,
     hotkey: "T",
+    description: "Underground turret, high DPS.\nShort range. Can tunnel\nunits between bunkers.",
+    requires: "HQ (Tier 2)",
+    unlocks: "Tunnel network",
   },
 ];
 
@@ -70,20 +88,20 @@ const BUILDINGS: BuildingDef[] = [
 interface UnitDef {
   type: UnitType;
   label: string;
-  costSoft: number;
-  costHard: number;
+  costPlastic: number;
+  costElectric: number;
   from: "hq" | "barracks" | "vehicle_factory";
   hotkey: string;
 }
 
 const UNITS: UnitDef[] = [
-  { type: UnitType.SCAVENGER, label: "Scavenger", costSoft: 30, costHard: 0, from: "hq", hotkey: "1" },
-  { type: UnitType.GRUNT, label: "Grunt", costSoft: 50, costHard: 0, from: "barracks", hotkey: "2" },
-  { type: UnitType.SHARPSHOOTER, label: "Sharpshooter", costSoft: 80, costHard: 20, from: "barracks", hotkey: "3" },
-  { type: UnitType.SUICIDE_BOMBER, label: "Bomber", costSoft: 30, costHard: 30, from: "barracks", hotkey: "4" },
-  { type: UnitType.PLASTIC_BULLDOZER, label: "Bulldozer", costSoft: 200, costHard: 100, from: "vehicle_factory", hotkey: "5" },
-  { type: UnitType.HOT_PLASTIC_SPRAYER, label: "Sprayer", costSoft: 150, costHard: 150, from: "vehicle_factory", hotkey: "6" },
-  { type: UnitType.RECYCLER_DRONE, label: "Recycler", costSoft: 100, costHard: 50, from: "vehicle_factory", hotkey: "7" },
+  { type: UnitType.SCAVENGER, label: "Scavenger", costPlastic: 30, costElectric: 0, from: "hq", hotkey: "1" },
+  { type: UnitType.GRUNT, label: "Grunt", costPlastic: 50, costElectric: 0, from: "barracks", hotkey: "2" },
+  { type: UnitType.SHARPSHOOTER, label: "Sharpshooter", costPlastic: 80, costElectric: 20, from: "barracks", hotkey: "3" },
+  { type: UnitType.SUICIDE_BOMBER, label: "Bomber", costPlastic: 30, costElectric: 30, from: "barracks", hotkey: "4" },
+  { type: UnitType.PLASTIC_BULLDOZER, label: "Bulldozer", costPlastic: 200, costElectric: 100, from: "vehicle_factory", hotkey: "5" },
+  { type: UnitType.HOT_PLASTIC_SPRAYER, label: "Sprayer", costPlastic: 150, costElectric: 150, from: "vehicle_factory", hotkey: "6" },
+  { type: UnitType.RECYCLER_DRONE, label: "Recycler", costPlastic: 100, costElectric: 50, from: "vehicle_factory", hotkey: "7" },
 ];
 
 export class HUDScene extends Phaser.Scene {
@@ -92,13 +110,14 @@ export class HUDScene extends Phaser.Scene {
   private gameScene?: GameScene;
 
   // Resource bar
-  private softText!: Phaser.GameObjects.Text;
-  private hardText!: Phaser.GameObjects.Text;
+  private plasticText!: Phaser.GameObjects.Text;
+  private electricText!: Phaser.GameObjects.Text;
   private unitCountText!: Phaser.GameObjects.Text;
 
   // Build panel
   private buildPanel!: Phaser.GameObjects.Container;
   private buildButtons: Phaser.GameObjects.Container[] = [];
+  private buildLockIcons: Phaser.GameObjects.Text[] = [];
 
   // Train panel
   private trainPanel!: Phaser.GameObjects.Container;
@@ -111,6 +130,10 @@ export class HUDScene extends Phaser.Scene {
   // Tooltip
   private tooltip!: Phaser.GameObjects.Container;
   private tooltipText!: Phaser.GameObjects.Text;
+
+  // Building Info Modal
+  private buildingInfoModal!: Phaser.GameObjects.Container;
+  private buildingInfoModalVisible = false;
 
   // Build mode label
   private buildModeLabel!: Phaser.GameObjects.Text;
@@ -205,6 +228,9 @@ export class HUDScene extends Phaser.Scene {
 
     // ── Tooltip ──
     this.createTooltip();
+
+    // ── Building Info Modal ──
+    this.createBuildingInfoModal(w, h);
 
     // ── Build mode indicator ──
     this.buildModeLabel = this.add
@@ -312,8 +338,8 @@ export class HUDScene extends Phaser.Scene {
     if (!this.receiver) return;
 
     // Resources
-    this.softText.setText(`🟡 ${Math.floor(this.receiver.softPlastic)}`);
-    this.hardText.setText(`🔴 ${Math.floor(this.receiver.hardPlastic)}`);
+    this.plasticText.setText(`🟡 ${Math.floor(this.receiver.plastic)}`);
+    this.electricText.setText(`⚡ ${Math.floor(this.receiver.electric)}`);
 
     // Unit count
     let myUnits = 0;
@@ -322,26 +348,45 @@ export class HUDScene extends Phaser.Scene {
     }
     this.unitCountText.setText(`⚔ ${myUnits}/${BALANCE.MAX_UNITS_PER_PLAYER}`);
 
-    // Update build button affordability
+    // Update build button affordability + prerequisite status
     for (let i = 0; i < BUILDINGS.length; i++) {
       const def = BUILDINGS[i];
       const btn = this.buildButtons[i];
       if (!btn) continue;
+      const canBuild = this.checkBuildPrerequisites(def);
       const canAfford =
-        this.receiver.softPlastic >= def.costSoft &&
-        this.receiver.hardPlastic >= def.costHard;
-      btn.setAlpha(canAfford ? 1 : 0.4);
+        this.receiver.plastic >= def.costPlastic &&
+        this.receiver.electric >= def.costElectric;
+      if (!canBuild) {
+        btn.setAlpha(0.3);
+      } else {
+        btn.setAlpha(canAfford ? 1 : 0.5);
+      }
+      // Update lock icon
+      const lockIcon = this.buildLockIcons[i];
+      if (lockIcon) {
+        lockIcon.setText(canBuild ? "🔓" : "🔒");
+      }
     }
 
-    // Update train button affordability
+    // Update train button affordability + building availability
     for (let i = 0; i < UNITS.length; i++) {
       const def = UNITS[i];
       const btn = this.trainButtons[i];
       if (!btn) continue;
       const canAfford =
-        this.receiver.softPlastic >= def.costSoft &&
-        this.receiver.hardPlastic >= def.costHard;
-      btn.setAlpha(canAfford ? 1 : 0.4);
+        this.receiver.plastic >= def.costPlastic &&
+        this.receiver.electric >= def.costElectric;
+      // Check if the required building exists and is not under construction
+      const reqType = def.from === "hq" ? "hq" : def.from === "barracks" ? "barracks" : "vehicle_factory";
+      let hasBuilding = false;
+      for (const b of this.receiver.buildings.values()) {
+        if (b.ownerId === this.receiver.playerId && b.type === reqType && !b.isConstructing) {
+          hasBuilding = true;
+          break;
+        }
+      }
+      btn.setAlpha(canAfford && hasBuilding ? 1 : 0.4);
     }
 
     // Update selection info
@@ -350,7 +395,18 @@ export class HUDScene extends Phaser.Scene {
       const selBuilding = this.gameScene.selectedBuildingId;
       if (sel.length > 0) {
         this.selectionPanel.setVisible(true);
-        this.selectionText.setText(`Selected: ${sel.length} unit${sel.length > 1 ? "s" : ""}`);
+        // Group selected units by type and show names
+        const typeCounts = new Map<string, number>();
+        for (const id of sel) {
+          const u = this.receiver?.units.get(id);
+          if (u) typeCounts.set(u.type, (typeCounts.get(u.type) ?? 0) + 1);
+        }
+        const parts: string[] = [];
+        for (const [type, count] of typeCounts) {
+          const name = type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+          parts.push(`${count} ${name}`);
+        }
+        this.selectionText.setText(parts.join(", ") || `${sel.length} unit${sel.length > 1 ? "s" : ""}`);
       } else if (selBuilding !== null) {
         const b = this.receiver?.buildings.get(selBuilding);
         if (b) {
@@ -436,23 +492,23 @@ export class HUDScene extends Phaser.Scene {
     bg.lineBetween(0, 36, w, 36);
     bar.add(bg);
 
-    this.softText = this.add
+    this.plasticText = this.add
       .text(16, 8, "🟡 0", {
         fontSize: "16px",
         fontFamily: "monospace",
         color: "#ffff00",
       })
       .setScrollFactor(0);
-    bar.add(this.softText);
+    bar.add(this.plasticText);
 
-    this.hardText = this.add
-      .text(140, 8, "🔴 0", {
+    this.electricText = this.add
+      .text(140, 8, "⚡ 0", {
         fontSize: "16px",
         fontFamily: "monospace",
         color: "#ff4444",
       })
       .setScrollFactor(0);
-    bar.add(this.hardText);
+    bar.add(this.electricText);
 
     this.unitCountText = this.add
       .text(280, 8, "⚔ 0/50", {
@@ -500,7 +556,7 @@ export class HUDScene extends Phaser.Scene {
     }
   }
 
-  private createBuildButton(x: number, y: number, def: BuildingDef, _idx: number): Phaser.GameObjects.Container {
+  private createBuildButton(x: number, y: number, def: BuildingDef, idx: number): Phaser.GameObjects.Container {
     const btn = this.add.container(x, y);
 
     // Icon background
@@ -515,6 +571,13 @@ export class HUDScene extends Phaser.Scene {
     const icon = this.add.image(15, 15, def.type).setOrigin(0.5).setScale(0.8);
     btn.add(icon);
 
+    // Lock/Unlock icon (top-right of icon)
+    const lockIcon = this.add.text(28, -2, "🔓", {
+      fontSize: "10px",
+    }).setOrigin(0.5, 0);
+    btn.add(lockIcon);
+    this.buildLockIcons[idx] = lockIcon;
+
     // Label + cost
     const label = this.add
       .text(36, 2, `[${def.hotkey}] ${def.label}`, {
@@ -525,7 +588,7 @@ export class HUDScene extends Phaser.Scene {
     btn.add(label);
 
     const cost = this.add
-      .text(36, 17, `${def.costSoft}🟡 ${def.costHard > 0 ? def.costHard + "🔴" : ""}`, {
+      .text(36, 17, `${def.costPlastic}🟡 ${def.costElectric > 0 ? def.costElectric + "⚡" : ""}`, {
         fontSize: "10px",
         fontFamily: "monospace",
         color: "#888888",
@@ -547,7 +610,7 @@ export class HUDScene extends Phaser.Scene {
       iconBg.strokeRect(0, 0, 30, 30);
       label.setColor("#ffffff");
       this.showTooltip(
-        `${def.label}\nCost: ${def.costSoft} Soft${def.costHard > 0 ? `, ${def.costHard} Hard` : ""}\nHotkey: ${def.hotkey}`,
+        `${def.label}\nCost: ${def.costPlastic} Plastic${def.costElectric > 0 ? `, ${def.costElectric} Electric` : ""}\nHotkey: ${def.hotkey}`,
       );
     });
 
@@ -621,7 +684,7 @@ export class HUDScene extends Phaser.Scene {
     });
     btn.add(label);
 
-    const cost = this.add.text(34, 16, `${def.costSoft}🟡 ${def.costHard > 0 ? def.costHard + "🔴" : ""}`, {
+    const cost = this.add.text(34, 16, `${def.costPlastic}🟡 ${def.costElectric > 0 ? def.costElectric + "⚡" : ""}`, {
       fontSize: "9px",
       fontFamily: "monospace",
       color: "#888888",
@@ -643,7 +706,7 @@ export class HUDScene extends Phaser.Scene {
       label.setColor("#ffffff");
       const stats = BALANCE.UNITS[def.type.toUpperCase() as keyof typeof BALANCE.UNITS];
       this.showTooltip(
-        `${def.label} (${def.from === "barracks" ? "Barracks" : "Vehicle Factory"})\nHP: ${stats.hp}  DPS: ${stats.dps}  Speed: ${stats.speed}\nCost: ${def.costSoft} Soft${def.costHard > 0 ? `, ${def.costHard} Hard` : ""}\nHotkey: Shift+${def.hotkey}`,
+        `${def.label} (${def.from === "barracks" ? "Barracks" : "Vehicle Factory"})\nHP: ${stats.hp}  DPS: ${stats.dps}  Speed: ${stats.speed}\nCost: ${def.costPlastic} Plastic${def.costElectric > 0 ? `, ${def.costElectric} Electric` : ""}\nHotkey: Shift+${def.hotkey}`,
       );
     });
 
@@ -718,30 +781,294 @@ export class HUDScene extends Phaser.Scene {
   }
 
   // ══════════════════════════════════════════════════════════
+  // Building Info Modal
+  // ══════════════════════════════════════════════════════════
+
+  private createBuildingInfoModal(w: number, h: number): void {
+    this.buildingInfoModal = this.add.container(w / 2, h / 2);
+    this.buildingInfoModal.setScrollFactor(0).setDepth(2000).setVisible(false);
+    this.buildingInfoModal.setAlpha(0);
+  }
+
+  private showBuildingInfoModal(def: BuildingDef): void {
+    if (this.buildingInfoModalVisible) return;
+    this.buildingInfoModalVisible = true;
+
+    // Clear previous contents
+    this.buildingInfoModal.removeAll(true);
+
+    const MODAL_W = 340;
+    const MODAL_H = 310;
+
+    // Dimmed backdrop (full screen clickable overlay to close)
+    const backdrop = this.add.rectangle(0, 0, 2000, 2000, 0x000000, 0.5)
+      .setInteractive({ useHandCursor: false })
+      .setOrigin(0.5);
+    backdrop.on("pointerdown", () => this.hideBuildingInfoModal());
+    this.buildingInfoModal.add(backdrop);
+
+    // Modal background
+    const modalBg = this.add.graphics();
+    modalBg.fillStyle(0x0d0d1a, 0.97);
+    modalBg.fillRoundedRect(-MODAL_W / 2, -MODAL_H / 2, MODAL_W, MODAL_H, 12);
+    modalBg.lineStyle(2, 0x44ff44, 0.7);
+    modalBg.strokeRoundedRect(-MODAL_W / 2, -MODAL_H / 2, MODAL_W, MODAL_H, 12);
+    this.buildingInfoModal.add(modalBg);
+
+    // Glow line at top
+    const glowLine = this.add.graphics();
+    glowLine.lineStyle(3, 0x00ff88, 0.6);
+    glowLine.lineBetween(-MODAL_W / 2 + 20, -MODAL_H / 2 + 3, MODAL_W / 2 - 20, -MODAL_H / 2 + 3);
+    this.buildingInfoModal.add(glowLine);
+
+    // Check prerequisites
+    const canBuild = this.checkBuildPrerequisites(def);
+    const canAfford = this.receiver
+      ? this.receiver.plastic >= def.costPlastic && this.receiver.electric >= def.costElectric
+      : false;
+
+    // Lock/Unlock icon
+    const lockIcon = canBuild ? "🔓" : "🔒";
+    const lockColor = canBuild ? "#44ff44" : "#ff4444";
+    const lockText = this.add.text(-MODAL_W / 2 + 16, -MODAL_H / 2 + 14, lockIcon, {
+      fontSize: "22px",
+    }).setOrigin(0, 0);
+    this.buildingInfoModal.add(lockText);
+
+    // Title
+    const title = this.add.text(0, -MODAL_H / 2 + 16, def.label.toUpperCase(), {
+      fontSize: "18px",
+      fontFamily: "monospace",
+      color: lockColor,
+      fontStyle: "bold",
+    }).setOrigin(0.5, 0);
+    this.buildingInfoModal.add(title);
+
+    // Close button
+    const closeBtn = this.add.text(MODAL_W / 2 - 16, -MODAL_H / 2 + 12, "✕", {
+      fontSize: "18px",
+      fontFamily: "monospace",
+      color: "#666666",
+    }).setOrigin(0.5, 0).setInteractive({ useHandCursor: true });
+    closeBtn.on("pointerover", () => closeBtn.setColor("#ff4444"));
+    closeBtn.on("pointerout", () => closeBtn.setColor("#666666"));
+    closeBtn.on("pointerdown", () => this.hideBuildingInfoModal());
+    this.buildingInfoModal.add(closeBtn);
+
+    // Separator line
+    const sep1 = this.add.graphics();
+    sep1.lineStyle(1, 0x44ff44, 0.25);
+    sep1.lineBetween(-MODAL_W / 2 + 16, -MODAL_H / 2 + 44, MODAL_W / 2 - 16, -MODAL_H / 2 + 44);
+    this.buildingInfoModal.add(sep1);
+
+    // Description
+    const desc = this.add.text(-MODAL_W / 2 + 20, -MODAL_H / 2 + 54, def.description, {
+      fontSize: "12px",
+      fontFamily: "monospace",
+      color: "#bbbbbb",
+      lineSpacing: 4,
+      wordWrap: { width: MODAL_W - 40 },
+    });
+    this.buildingInfoModal.add(desc);
+
+    // Stats section
+    const statsY = -MODAL_H / 2 + 120;
+    const sep2 = this.add.graphics();
+    sep2.lineStyle(1, 0x44ff44, 0.15);
+    sep2.lineBetween(-MODAL_W / 2 + 16, statsY, MODAL_W / 2 - 16, statsY);
+    this.buildingInfoModal.add(sep2);
+
+    // Cost
+    const costLabel = this.add.text(-MODAL_W / 2 + 20, statsY + 10, "Cost:", {
+      fontSize: "12px", fontFamily: "monospace", color: "#888888",
+    });
+    this.buildingInfoModal.add(costLabel);
+
+    const costStr = `${def.costPlastic}🟡` + (def.costElectric > 0 ? `  ${def.costElectric}⚡` : "");
+    const costVal = this.add.text(-MODAL_W / 2 + 80, statsY + 10, costStr, {
+      fontSize: "13px", fontFamily: "monospace",
+      color: canAfford ? "#ffffff" : "#ff6666",
+    });
+    this.buildingInfoModal.add(costVal);
+
+    // HP
+    const hpMap: Record<string, number> = {
+      [BuildingType.RESOURCE_PROCESSOR]: BALANCE.PROCESSOR_HP,
+      [BuildingType.BARRACKS]: BALANCE.BARRACKS_HP,
+      [BuildingType.VEHICLE_FACTORY]: BALANCE.VEHICLE_FACTORY_HP,
+      [BuildingType.TOWER_TURRET]: BALANCE.TOWER_TURRET_HP,
+      [BuildingType.BUNKER_TURRET]: BALANCE.BUNKER_TURRET_HP,
+    };
+    const hp = hpMap[def.type] ?? 0;
+    const hpLabel = this.add.text(-MODAL_W / 2 + 20, statsY + 30, `HP: ${hp}`, {
+      fontSize: "12px", fontFamily: "monospace", color: "#66ff66",
+    });
+    this.buildingInfoModal.add(hpLabel);
+
+    // Hotkey
+    const hotkeyLabel = this.add.text(MODAL_W / 2 - 20, statsY + 30, `Hotkey: [${def.hotkey}]`, {
+      fontSize: "12px", fontFamily: "monospace", color: "#888888",
+    }).setOrigin(1, 0);
+    this.buildingInfoModal.add(hotkeyLabel);
+
+    // Requirements section
+    const reqY = statsY + 60;
+    const sep3 = this.add.graphics();
+    sep3.lineStyle(1, 0x44ff44, 0.15);
+    sep3.lineBetween(-MODAL_W / 2 + 16, reqY, MODAL_W / 2 - 16, reqY);
+    this.buildingInfoModal.add(sep3);
+
+    const reqTitle = this.add.text(-MODAL_W / 2 + 20, reqY + 10, "▸ Requires", {
+      fontSize: "12px", fontFamily: "monospace", color: "#ccaa44", fontStyle: "bold",
+    });
+    this.buildingInfoModal.add(reqTitle);
+
+    const reqIcon = canBuild ? "✓" : "✗";
+    const reqColor = canBuild ? "#44ff44" : "#ff4444";
+    const reqText = this.add.text(-MODAL_W / 2 + 40, reqY + 28, `${reqIcon} ${def.requires}`, {
+      fontSize: "12px", fontFamily: "monospace", color: reqColor,
+    });
+    this.buildingInfoModal.add(reqText);
+
+    // Unlocks section
+    const unlockTitle = this.add.text(-MODAL_W / 2 + 20, reqY + 52, "▸ Unlocks", {
+      fontSize: "12px", fontFamily: "monospace", color: "#44aacc", fontStyle: "bold",
+    });
+    this.buildingInfoModal.add(unlockTitle);
+
+    const unlockText = this.add.text(-MODAL_W / 2 + 40, reqY + 70, `→ ${def.unlocks}`, {
+      fontSize: "12px", fontFamily: "monospace", color: "#88ccee",
+    });
+    this.buildingInfoModal.add(unlockText);
+
+    // Build button
+    const btnY = MODAL_H / 2 - 50;
+    const btnEnabled = canBuild && canAfford;
+    const btnBg = this.add.graphics();
+    if (btnEnabled) {
+      btnBg.fillStyle(0x116611, 0.9);
+      btnBg.fillRoundedRect(-70, btnY, 140, 36, 6);
+      btnBg.lineStyle(2, 0x44ff44, 0.8);
+      btnBg.strokeRoundedRect(-70, btnY, 140, 36, 6);
+    } else {
+      btnBg.fillStyle(0x333333, 0.7);
+      btnBg.fillRoundedRect(-70, btnY, 140, 36, 6);
+      btnBg.lineStyle(1, 0x666666, 0.5);
+      btnBg.strokeRoundedRect(-70, btnY, 140, 36, 6);
+    }
+    this.buildingInfoModal.add(btnBg);
+
+    const btnLabel = btnEnabled ? "🔨 BUILD" : (canBuild ? "💰 No Funds" : "🔒 Locked");
+    const btnColor = btnEnabled ? "#44ff44" : "#888888";
+    const buildBtn = this.add.text(0, btnY + 18, btnLabel, {
+      fontSize: "14px", fontFamily: "monospace", color: btnColor, fontStyle: "bold",
+    }).setOrigin(0.5);
+    this.buildingInfoModal.add(buildBtn);
+
+    if (btnEnabled) {
+      const hitArea = this.add.rectangle(0, btnY + 18, 140, 36, 0x000000, 0)
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+      hitArea.on("pointerover", () => {
+        btnBg.clear();
+        btnBg.fillStyle(0x228822, 0.95);
+        btnBg.fillRoundedRect(-70, btnY, 140, 36, 6);
+        btnBg.lineStyle(2, 0x88ff88, 1);
+        btnBg.strokeRoundedRect(-70, btnY, 140, 36, 6);
+        buildBtn.setColor("#ffffff");
+      });
+      hitArea.on("pointerout", () => {
+        btnBg.clear();
+        btnBg.fillStyle(0x116611, 0.9);
+        btnBg.fillRoundedRect(-70, btnY, 140, 36, 6);
+        btnBg.lineStyle(2, 0x44ff44, 0.8);
+        btnBg.strokeRoundedRect(-70, btnY, 140, 36, 6);
+        buildBtn.setColor("#44ff44");
+      });
+      hitArea.on("pointerdown", () => {
+        this.hideBuildingInfoModal();
+        if (this.gameScene) {
+          this.gameScene.enterBuildMode(def.type);
+        }
+      });
+      this.buildingInfoModal.add(hitArea);
+    }
+
+    // Show with animation
+    this.buildingInfoModal.setVisible(true);
+    this.buildingInfoModal.setScale(0.85);
+    this.tweens.add({
+      targets: this.buildingInfoModal,
+      alpha: 1,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 180,
+      ease: "Back.easeOut",
+    });
+  }
+
+  private hideBuildingInfoModal(): void {
+    if (!this.buildingInfoModalVisible) return;
+    this.buildingInfoModalVisible = false;
+
+    this.tweens.add({
+      targets: this.buildingInfoModal,
+      alpha: 0,
+      scaleX: 0.9,
+      scaleY: 0.9,
+      duration: 120,
+      ease: "Cubic.easeIn",
+      onComplete: () => {
+        this.buildingInfoModal.setVisible(false);
+        this.buildingInfoModal.removeAll(true);
+      },
+    });
+  }
+
+  /** Check if the player meets the prerequisites for building this type */
+  private checkBuildPrerequisites(def: BuildingDef): boolean {
+    if (!this.receiver) return false;
+
+    // Find HQ tier
+    let hqTier = 0;
+    for (const b of this.receiver.buildings.values()) {
+      if (b.ownerId === this.receiver.playerId && b.type === BuildingType.HQ) {
+        hqTier = b.tier ?? 1;
+        break;
+      }
+    }
+
+    // Vehicle Factory and Bunker Turret require HQ Tier 2
+    if (def.type === BuildingType.VEHICLE_FACTORY || def.type === BuildingType.BUNKER_TURRET) {
+      return hqTier >= 2;
+    }
+
+    // All other buildings just require HQ to exist (tier 1+)
+    return hqTier >= 1;
+  }
+
+  // ══════════════════════════════════════════════════════════
   // Actions
   // ══════════════════════════════════════════════════════════
 
   private onBuildClick(def: BuildingDef): void {
     if (!this.receiver || !this.gameScene) return;
-    if (
-      this.receiver.softPlastic < def.costSoft ||
-      this.receiver.hardPlastic < def.costHard
-    ) return;
 
-    this.gameScene.enterBuildMode(def.type);
+    // Show building info modal instead of immediately entering build mode
+    this.showBuildingInfoModal(def);
   }
 
   private onTrainClick(def: UnitDef): void {
     if (!this.receiver || !this.sender) return;
     if (
-      this.receiver.softPlastic < def.costSoft ||
-      this.receiver.hardPlastic < def.costHard
+      this.receiver.plastic < def.costPlastic ||
+      this.receiver.electric < def.costElectric
     ) return;
 
-    // Find an owned building of the right type
+    // Find an owned building of the right type that has finished construction
     const requiredBuilding = def.from === "hq" ? "hq" : def.from === "barracks" ? "barracks" : "vehicle_factory";
     for (const b of this.receiver.buildings.values()) {
-      if (b.ownerId === this.receiver.playerId && b.type === requiredBuilding) {
+      if (b.ownerId === this.receiver.playerId && b.type === requiredBuilding && !b.isConstructing) {
         this.sender.trainUnit(b.id, def.type);
         return;
       }
@@ -988,15 +1315,15 @@ export class HUDScene extends Phaser.Scene {
       this.upgradeBtn.setVisible(false);
     } else {
       const nextTier = tier + 1;
-      const softCost = BALANCE.HQ_UPGRADE_COST_SOFT[nextTier - 1];
-      const hardCost = BALANCE.HQ_UPGRADE_COST_HARD[nextTier - 1];
+      const plasticCost = BALANCE.HQ_UPGRADE_COST_PLASTIC[nextTier - 1];
+      const electricCost = BALANCE.HQ_UPGRADE_COST_ELECTRIC[nextTier - 1];
       this.upgradeCostText.setText(
-        `Upgrade to T${nextTier}: ${softCost}🟡${hardCost > 0 ? ` ${hardCost}🔴` : ""}  HP: ${BALANCE.HQ_HP[nextTier - 1]}`,
+        `Upgrade to T${nextTier}: ${plasticCost}🟡${electricCost > 0 ? ` ${electricCost}⚡` : ""}  HP: ${BALANCE.HQ_HP[nextTier - 1]}`,
       );
       this.upgradeBtn.setVisible(true);
       const canAfford =
-        this.receiver.softPlastic >= softCost &&
-        this.receiver.hardPlastic >= hardCost;
+        this.receiver.plastic >= plasticCost &&
+        this.receiver.electric >= electricCost;
       this.upgradeBtn.setAlpha(canAfford ? 1 : 0.4);
     }
 
@@ -1016,9 +1343,9 @@ export class HUDScene extends Phaser.Scene {
     if (tier >= 3) return;
 
     const nextTier = tier + 1;
-    const softCost = BALANCE.HQ_UPGRADE_COST_SOFT[nextTier - 1];
-    const hardCost = BALANCE.HQ_UPGRADE_COST_HARD[nextTier - 1];
-    if (this.receiver.softPlastic < softCost || this.receiver.hardPlastic < hardCost) return;
+    const plasticCost = BALANCE.HQ_UPGRADE_COST_PLASTIC[nextTier - 1];
+    const electricCost = BALANCE.HQ_UPGRADE_COST_ELECTRIC[nextTier - 1];
+    if (this.receiver.plastic < plasticCost || this.receiver.electric < electricCost) return;
 
     this.sender.upgradeBuilding(buildingId, "tier");
   }
@@ -1204,7 +1531,7 @@ export class HUDScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: true });
       this.superWeaponPanel.add(btn);
 
-      const costText = this.add.text(x, 30, `${wep.cost}🔴`, {
+      const costText = this.add.text(x, 30, `${wep.cost}⚡`, {
         fontSize: "9px",
         fontFamily: "monospace",
         color: "#666666",
@@ -1215,7 +1542,7 @@ export class HUDScene extends Phaser.Scene {
       btn.on("pointerout", () => btn.setColor("#ff8844"));
       btn.on("pointerdown", () => {
         if (!this.receiver || !this.gameScene) return;
-        if (this.receiver.hardPlastic >= wep.cost) {
+        if (this.receiver.electric >= wep.cost) {
           this.gameScene.enterSuperWeaponMode(wep.type);
         }
       });
@@ -1245,7 +1572,7 @@ export class HUDScene extends Phaser.Scene {
     // Update affordability
     const costs = [BALANCE.MOLTEN_BOMB_COST, BALANCE.EMP_COST, BALANCE.RESOURCE_FREEZE_COST];
     for (let i = 0; i < this.superWeaponBtns.length; i++) {
-      const canAfford = this.receiver.hardPlastic >= costs[i];
+      const canAfford = this.receiver.electric >= costs[i];
       this.superWeaponBtns[i].btn.setAlpha(canAfford ? 1 : 0.4);
     }
   }

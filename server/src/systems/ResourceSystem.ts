@@ -27,7 +27,7 @@ export function tickResourceSystem(state: GameState, players: Map<number, Player
         if (player.factionBonus) {
           production = Math.round(production * player.factionBonus.productionMultiplier);
         }
-        player.resources.softPlastic += production;
+        player.resources.plastic += production;
       }
     }
   }

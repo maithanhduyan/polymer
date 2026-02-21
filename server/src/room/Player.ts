@@ -32,8 +32,8 @@ export class Player {
     this.name = name;
     this.color = color;
     this.resources = {
-      softPlastic: BALANCE.STARTING_SOFT_PLASTIC,
-      hardPlastic: BALANCE.STARTING_HARD_PLASTIC,
+      plastic: BALANCE.STARTING_PLASTIC,
+      electric: BALANCE.STARTING_ELECTRIC,
     };
     this.pollution = 0;
     this.isEliminated = false;
@@ -58,14 +58,14 @@ export class Player {
     return this._factionBonus;
   }
 
-  canAfford(softCost: number, hardCost: number): boolean {
-    return this.resources.softPlastic >= softCost && this.resources.hardPlastic >= hardCost;
+  canAfford(plasticCost: number, electricCost: number): boolean {
+    return this.resources.plastic >= plasticCost && this.resources.electric >= electricCost;
   }
 
-  spend(softCost: number, hardCost: number): boolean {
-    if (!this.canAfford(softCost, hardCost)) return false;
-    this.resources.softPlastic -= softCost;
-    this.resources.hardPlastic -= hardCost;
+  spend(plasticCost: number, electricCost: number): boolean {
+    if (!this.canAfford(plasticCost, electricCost)) return false;
+    this.resources.plastic -= plasticCost;
+    this.resources.electric -= electricCost;
     return true;
   }
 

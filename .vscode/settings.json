@@ -136,5 +136,7 @@
     "iex": false,
     "New-Item": true,
     "Get-NetTCPConnection": true,
+    "Get-NetUDPEndpoint": true,
+    "Set-Content": true
   },
 }

@@ -84,16 +84,16 @@ export function tickTrainingSystem(
   return spawns;
 }
 
-/** Queue a unit for training (returns false if cannot afford or invalid) */
+/** Queue a unit for training. Returns null on success, or an error string on failure. */
 export function queueTraining(
   state: GameState,
   player: Player,
   buildingId: number,
   unitType: UnitType,
-): boolean {
+): string | null {
   const building = state.buildings.get(buildingId);
-  if (!building || building.ownerId !== player.id) return false;
-  if (building.isConstructing) return false;
+  if (!building || building.ownerId !== player.id) return "Building not found or not owned";
+  if (building.isConstructing) return "Building is still under construction";
 
   // Validate building can produce this unit type
   const isBarracks = building.type === BuildingType.BARRACKS;
@@ -103,18 +103,18 @@ export function queueTraining(
   const infantryTypes = [UnitType.GRUNT, UnitType.SHARPSHOOTER, UnitType.SUICIDE_BOMBER];
   const vehicleTypes = [UnitType.PLASTIC_BULLDOZER, UnitType.HOT_PLASTIC_SPRAYER, UnitType.RECYCLER_DRONE];
 
-  if (unitType === UnitType.SCAVENGER && !isHQ) return false;
-  if (infantryTypes.includes(unitType) && !isBarracks) return false;
-  if (vehicleTypes.includes(unitType) && !isFactory) return false;
+  if (unitType === UnitType.SCAVENGER && !isHQ) return "Scavengers can only be trained at HQ";
+  if (infantryTypes.includes(unitType) && !isBarracks) return "Infantry units require a Barracks";
+  if (vehicleTypes.includes(unitType) && !isFactory) return "Vehicles require a Vehicle Factory";
 
   // Check cost (apply faction unit cost multiplier)
   const key = unitType.toUpperCase().replace(/ /g, "_") as keyof typeof BALANCE.UNITS;
   const stats = BALANCE.UNITS[key];
-  if (!stats) return false;
+  if (!stats) return "Unknown unit type";
   const costMul = player.factionBonus?.unitCostMultiplier ?? 1;
-  const softCost = Math.round(stats.costSoft * costMul);
-  const hardCost = Math.round(stats.costHard * costMul);
-  if (!player.spend(softCost, hardCost)) return false;
+  const plasticCost = Math.round(stats.costPlastic * costMul);
+  const electricCost = Math.round(stats.costElectric * costMul);
+  if (!player.spend(plasticCost, electricCost)) return "Not enough resources";
 
   // Add to queue
   if (!building.trainingQueue) building.trainingQueue = [];
@@ -123,5 +123,5 @@ export function queueTraining(
     ticksLeft: TRAIN_TICKS[unitType] ?? BALANCE.TICK_RATE * 10,
   });
 
-  return true;
+  return null;
 }

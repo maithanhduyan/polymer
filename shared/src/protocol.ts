@@ -184,8 +184,8 @@ export type ServerMessage =
   | {
       type: ServerMessageType.RESOURCE_UPDATE;
       playerId: number;
-      soft: number;
-      hard: number;
+      plastic: number;
+      electric: number;
     }
   | { type: ServerMessageType.EVENT_TRIGGERED; event: GameEvent }
   | { type: ServerMessageType.PLAYER_ELIMINATED; playerId: number }

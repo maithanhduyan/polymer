@@ -2,7 +2,7 @@
 // Polymer Wars — Collection System (Worker Resource Gathering)
 // ═══════════════════════════════════════════════════════════════
 //
-// Scavengers auto-gather soft plastic from GARBAGE_DUMP tiles.
+// Scavengers auto-gather plastic from GARBAGE_DUMP tiles.
 // When their carry capacity is full they auto-deliver to the
 // nearest owned RESOURCE_PROCESSOR building.
 // ═══════════════════════════════════════════════════════════════
@@ -12,9 +12,9 @@ import type { GameState, ServerUnit } from "../game/GameState.js";
 import type { GameMap } from "../game/Map.js";
 import type { Player } from "../room/Player.js";
 
-/** Max soft plastic a scavenger can carry per trip */
+/** Max plastic a scavenger can carry per trip */
 const CARRY_CAPACITY = 20;
-/** Soft plastic gathered per tick while on a garbage tile */
+/** plastic gathered per tick while on a garbage tile */
 const GATHER_RATE = 0.5; // ~10/s at 20 tick/s
 /** How close (tiles) to a building to deliver */
 const DELIVER_RANGE = 2;
@@ -127,7 +127,7 @@ function deliverAndReturnToGather(
 ): void {
   const player = players.get(unit.ownerId);
   if (player && !player.isEliminated) {
-    player.resources.softPlastic += unit.carryAmount ?? 0;
+    player.resources.plastic += unit.carryAmount ?? 0;
     unit.carryAmount = 0;
   }
   // Clear current path
