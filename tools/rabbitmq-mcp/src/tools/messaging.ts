@@ -181,18 +181,22 @@ export function registerMessageTools(server: McpServer): void {
         async ({ queue, count }) => {
             const ch = await getChannel();
             const messages: Array<{ body: string; routingKey: string; exchange: string }> = [];
+            const pendingMsgs: Array<import("amqplib").GetMessage> = [];
 
             for (let i = 0; i < count; i++) {
                 const msg = await ch.get(queue, { noAck: false });
                 if (msg === false) break;
 
+                pendingMsgs.push(msg);
                 messages.push({
                     body: msg.content.toString("utf-8"),
                     routingKey: msg.fields.routingKey,
                     exchange: msg.fields.exchange,
                 });
+            }
 
-                // Requeue the message so it's not consumed
+            // Requeue all messages at the end to avoid requeue loop
+            for (const msg of pendingMsgs) {
                 ch.nack(msg, false, true);
             }
 

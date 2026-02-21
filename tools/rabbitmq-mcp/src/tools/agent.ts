@@ -141,10 +141,13 @@ export function registerAgentTools(server: McpServer): void {
             const ch = await getChannel();
             const queueName = `agent.${agent}`;
             const events: Array<{ from: string; event_type: string; priority: string; timestamp: string; payload: unknown }> = [];
+            const pendingMsgs: Array<import("amqplib").GetMessage> = [];
 
             for (let i = 0; i < count; i++) {
                 const msg = await ch.get(queueName, { noAck: false });
                 if (msg === false) break;
+
+                pendingMsgs.push(msg);
 
                 try {
                     const parsed = JSON.parse(msg.content.toString("utf-8"));
@@ -158,7 +161,10 @@ export function registerAgentTools(server: McpServer): void {
                         payload: msg.content.toString("utf-8"),
                     });
                 }
+            }
 
+            // Ack or nack all collected messages at the end
+            for (const msg of pendingMsgs) {
                 if (acknowledge) {
                     ch.ack(msg);
                 } else {
