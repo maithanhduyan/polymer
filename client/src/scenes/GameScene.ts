@@ -312,10 +312,23 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Update selection rings
+    // Update selection rings with pulsing alpha
+    const selPulse = 0.5 + Math.sin(Date.now() / 300) * 0.3;
     for (const [id, visual] of this.unitVisuals) {
       if (visual.selectionRing) {
-        visual.selectionRing.setVisible(this.selectedUnitIds.includes(id));
+        const selected = this.selectedUnitIds.includes(id);
+        visual.selectionRing.setVisible(selected);
+        if (selected) visual.selectionRing.setAlpha(selPulse);
+      }
+    }
+
+    // Damaged building smoke particles
+    if (this.game.getFrame() % 10 === 0) {
+      for (const [, data] of this.receiver.buildings) {
+        const hpRatio = data.hp / data.maxHp;
+        if (hpRatio < 0.5 && data.ownerId === this.receiver.playerId) {
+          this.vfx.fire(data.x * ts, data.y * ts - 6, hpRatio < 0.25 ? 0xff4400 : 0x666666);
+        }
       }
     }
 
@@ -454,22 +467,36 @@ export class GameScene extends Phaser.Scene {
     const container = this.add.container(unit.x * ts, unit.y * ts);
     container.setDepth(100);
 
+    // Ground shadow (subtle ellipse)
+    const shadow = this.add.ellipse(1, 4, 16, 6, 0x000000, 0.2).setOrigin(0.5);
+
     const sprite = this.add.image(0, 0, unit.type).setOrigin(0.5);
     const player = this.receiver.players.find((p) => p.id === unit.ownerId);
     if (player) sprite.setTint(player.color);
 
-    // Health bar
+    // Health bar with sleeker styling
     const hpBg = this.add.image(0, -14, "hp_bar_bg").setOrigin(0.5).setScale(0.8);
     const hpFill = this.add.rectangle(-11, -14, 28, 2, 0x00ff00).setOrigin(0, 0.5);
 
-    // Selection ring
+    // Pulsing selection ring
     const selRing = this.add
       .image(0, 0, "selection_ring")
       .setOrigin(0.5)
       .setVisible(false)
       .setAlpha(0.8);
 
-    container.add([selRing, sprite, hpBg, hpFill]);
+    container.add([shadow, selRing, sprite, hpBg, hpFill]);
+
+    // Spawn pop-in animation
+    container.setScale(0.1);
+    this.tweens.add({
+      targets: container,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 250,
+      ease: "Back.easeOut",
+    });
+    this.vfx?.spawnPop(unit.x * ts, unit.y * ts);
 
     this.unitVisuals.set(unit.id, {
       container,
@@ -483,13 +510,15 @@ export class GameScene extends Phaser.Scene {
   private removeUnitVisual(unitId: number): void {
     const visual = this.unitVisuals.get(unitId);
     if (visual) {
-      // Death flash effect
+      // Death flash: white flash → expand → fade
+      visual.sprite.setTint(0xffffff);
       this.tweens.add({
         targets: visual.container,
         alpha: 0,
-        scaleX: 1.5,
-        scaleY: 1.5,
-        duration: 200,
+        scaleX: 1.8,
+        scaleY: 0.4,
+        duration: 300,
+        ease: "Cubic.easeIn",
         onComplete: () => visual.container.destroy(true),
       });
       this.unitVisuals.delete(unitId);
@@ -502,18 +531,40 @@ export class GameScene extends Phaser.Scene {
     const container = this.add.container(building.x * ts, building.y * ts);
     container.setDepth(50);
 
+    // Foundation shadow
+    const shadow = this.add.ellipse(2, 6, 30, 10, 0x000000, 0.18).setOrigin(0.5);
+
     const sprite = this.add.image(0, 0, building.type).setOrigin(0.5);
     const player = this.receiver.players.find((p) => p.id === building.ownerId);
     if (player) sprite.setTint(player.color);
 
-    // Construction animation
+    // Construction animation — pulsing build-up + sparks
     if (building.isConstructing) {
-      sprite.setAlpha(0.5);
+      sprite.setAlpha(0.3);
       this.tweens.add({
         targets: sprite,
         alpha: 1,
-        duration: 2000,
-        ease: "Linear",
+        duration: 2500,
+        ease: "Sine.easeInOut",
+      });
+      // Construction spark interval
+      const sparkTimer = this.time.addEvent({
+        delay: 200,
+        repeat: 12,
+        callback: () => {
+          this.vfx?.constructionSpark(building.x * ts, building.y * ts);
+        },
+      });
+      this.time.delayedCall(2600, () => sparkTimer.destroy());
+    } else {
+      // Placement pop
+      container.setScale(0.5);
+      this.tweens.add({
+        targets: container,
+        scaleX: 1,
+        scaleY: 1,
+        duration: 300,
+        ease: "Back.easeOut",
       });
     }
 
@@ -521,7 +572,7 @@ export class GameScene extends Phaser.Scene {
     const hpBg = this.add.image(0, -20, "hp_bar_bg").setOrigin(0.5);
     const hpFill = this.add.rectangle(-14, -20, 28, 2, 0x00ff00).setOrigin(0, 0.5);
 
-    container.add([sprite, hpBg, hpFill]);
+    container.add([shadow, sprite, hpBg, hpFill]);
 
     this.buildingVisuals.set(building.id, {
       container,
@@ -534,13 +585,16 @@ export class GameScene extends Phaser.Scene {
   private removeBuildingVisual(buildingId: number): void {
     const visual = this.buildingVisuals.get(buildingId);
     if (visual) {
-      // Explosion effect
+      // White flash before collapse
+      visual.sprite.setTint(0xffffff);
+      // Collapse: expand horizontally, crush vertically, then fade
       this.tweens.add({
         targets: visual.container,
         alpha: 0,
-        scaleX: 2,
-        scaleY: 0.3,
-        duration: 400,
+        scaleX: 2.2,
+        scaleY: 0.15,
+        duration: 500,
+        ease: "Cubic.easeIn",
         onComplete: () => visual.container.destroy(true),
       });
       this.buildingVisuals.delete(buildingId);
@@ -550,30 +604,12 @@ export class GameScene extends Phaser.Scene {
   // ── Move / attack feedback ──
 
   private showMoveIndicator(worldX: number, worldY: number): void {
+    // Primary expanding ring
     const indicator = this.add
       .image(worldX, worldY, "move_target")
       .setOrigin(0.5)
-      .setAlpha(0.8)
-      .setDepth(200);
-
-    this.tweens.add({
-      targets: indicator,
-      alpha: 0,
-      scaleX: 2,
-      scaleY: 2,
-      duration: 600,
-      ease: "Cubic.easeOut",
-      onComplete: () => indicator.destroy(),
-    });
-  }
-
-  private showAttackIndicator(worldX: number, worldY: number): void {
-    const indicator = this.add
-      .image(worldX, worldY, "selection_ring")
-      .setOrigin(0.5)
       .setAlpha(0.9)
-      .setDepth(200)
-      .setTint(0xff0000);
+      .setDepth(200);
 
     this.tweens.add({
       targets: indicator,
@@ -583,6 +619,61 @@ export class GameScene extends Phaser.Scene {
       duration: 500,
       ease: "Cubic.easeOut",
       onComplete: () => indicator.destroy(),
+    });
+
+    // Secondary delayed ring for ripple effect
+    const ring2 = this.add
+      .image(worldX, worldY, "move_target")
+      .setOrigin(0.5)
+      .setAlpha(0.5)
+      .setDepth(200);
+
+    this.tweens.add({
+      targets: ring2,
+      alpha: 0,
+      scaleX: 1.8,
+      scaleY: 1.8,
+      duration: 400,
+      delay: 80,
+      ease: "Cubic.easeOut",
+      onComplete: () => ring2.destroy(),
+    });
+  }
+
+  private showAttackIndicator(worldX: number, worldY: number): void {
+    // Crosshair pulse
+    const indicator = this.add
+      .image(worldX, worldY, "attack_target")
+      .setOrigin(0.5)
+      .setAlpha(0.95)
+      .setDepth(200);
+
+    this.tweens.add({
+      targets: indicator,
+      alpha: 0,
+      scaleX: 2.5,
+      scaleY: 2.5,
+      duration: 450,
+      ease: "Cubic.easeOut",
+      onComplete: () => indicator.destroy(),
+    });
+
+    // Red flash ring
+    const flash = this.add
+      .image(worldX, worldY, "selection_ring")
+      .setOrigin(0.5)
+      .setAlpha(0.8)
+      .setDepth(199)
+      .setTint(0xff0000);
+
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      scaleX: 3,
+      scaleY: 3,
+      duration: 600,
+      ease: "Cubic.easeOut",
+      onComplete: () => flash.destroy(),
     });
   }
 

@@ -347,9 +347,11 @@ export class HUDScene extends Phaser.Scene {
   update(): void {
     if (!this.receiver) return;
 
-    // Resources
-    this.plasticText.setText(`🟡 ${Math.floor(this.receiver.plastic)}`);
-    this.electricText.setText(`⚡ ${Math.floor(this.receiver.electric)}`);
+    // Resources with pulse on change
+    const newPlastic = Math.floor(this.receiver.plastic);
+    const newElectric = Math.floor(this.receiver.electric);
+    this.plasticText.setText(`🟡 ${newPlastic}`);
+    this.electricText.setText(`⚡ ${newElectric}`);
 
     // Unit count
     let myUnits = 0;
@@ -494,37 +496,55 @@ export class HUDScene extends Phaser.Scene {
   private createResourceBar(w: number): void {
     const bar = this.add.container(0, 0);
 
-    // Background
+    // Background with gradient effect
     const bg = this.add.graphics();
-    bg.fillStyle(0x0a0a0a, 0.85);
-    bg.fillRect(0, 0, w, 36);
-    bg.lineStyle(1, 0x00ff00, 0.3);
-    bg.lineBetween(0, 36, w, 36);
+    bg.fillStyle(0x0a0a12, 0.92);
+    bg.fillRect(0, 0, w, 38);
+    // Top highlight line
+    bg.lineStyle(1, 0x00ff00, 0.15);
+    bg.lineBetween(0, 0, w, 0);
+    // Bottom border with glow
+    bg.lineStyle(2, 0x00aa44, 0.4);
+    bg.lineBetween(0, 37, w, 37);
+    bg.lineStyle(1, 0x00ff00, 0.08);
+    bg.lineBetween(0, 38, w, 38);
+    // Corner accents
+    bg.lineStyle(2, 0x00ff88, 0.5);
+    bg.lineBetween(0, 0, 20, 0);
+    bg.lineBetween(0, 0, 0, 12);
+    bg.lineBetween(w - 20, 0, w, 0);
+    bg.lineBetween(w, 0, w, 12);
     bar.add(bg);
 
     this.plasticText = this.add
-      .text(16, 8, "🟡 0", {
+      .text(16, 9, "🟡 0", {
         fontSize: "16px",
         fontFamily: "monospace",
-        color: "#ffff00",
+        color: "#ffee44",
+        stroke: "#332200",
+        strokeThickness: 1,
       })
       .setScrollFactor(0);
     bar.add(this.plasticText);
 
     this.electricText = this.add
-      .text(140, 8, "⚡ 0", {
+      .text(140, 9, "⚡ 0", {
         fontSize: "16px",
         fontFamily: "monospace",
-        color: "#ff4444",
+        color: "#ff6644",
+        stroke: "#331100",
+        strokeThickness: 1,
       })
       .setScrollFactor(0);
     bar.add(this.electricText);
 
     this.unitCountText = this.add
-      .text(280, 8, "⚔ 0/50", {
+      .text(280, 9, "⚔ 0/50", {
         fontSize: "16px",
         fontFamily: "monospace",
-        color: "#88aaff",
+        color: "#88bbff",
+        stroke: "#001133",
+        strokeThickness: 1,
       })
       .setScrollFactor(0);
     bar.add(this.unitCountText);
@@ -536,12 +556,31 @@ export class HUDScene extends Phaser.Scene {
     this.buildPanel = this.add.container(8, h - 230);
     this.buildPanel.setScrollFactor(0).setDepth(1000);
 
-    // Panel background
+    // Panel background with tech aesthetic
     const bg = this.add.graphics();
-    bg.fillStyle(0x0a0a0a, 0.85);
-    bg.fillRect(0, 0, 180, 225);
-    bg.lineStyle(1, 0x00ff00, 0.3);
-    bg.strokeRect(0, 0, 180, 225);
+    bg.fillStyle(0x0a0a14, 0.9);
+    bg.fillRoundedRect(0, 0, 180, 225, 4);
+    // Border glow
+    bg.lineStyle(1, 0x00ff00, 0.25);
+    bg.strokeRoundedRect(0, 0, 180, 225, 4);
+    // Inner highlight
+    bg.lineStyle(1, 0x00ff44, 0.08);
+    bg.strokeRoundedRect(2, 2, 176, 221, 3);
+    // Corner accents
+    bg.lineStyle(2, 0x00ff88, 0.5);
+    bg.lineBetween(0, 0, 14, 0);
+    bg.lineBetween(0, 0, 0, 14);
+    bg.lineBetween(180, 0, 166, 0);
+    bg.lineBetween(180, 0, 180, 14);
+    bg.lineBetween(0, 225, 14, 225);
+    bg.lineBetween(0, 225, 0, 211);
+    bg.lineBetween(180, 225, 166, 225);
+    bg.lineBetween(180, 225, 180, 211);
+    // Scan-line effect (subtle)
+    for (let sy = 6; sy < 225; sy += 4) {
+      bg.lineStyle(1, 0x00ff00, 0.02);
+      bg.lineBetween(2, sy, 178, sy);
+    }
     this.buildPanel.add(bg);
 
     // Title
@@ -645,12 +684,29 @@ export class HUDScene extends Phaser.Scene {
     this.trainPanel = this.add.container(w - 188, h - 298);
     this.trainPanel.setScrollFactor(0).setDepth(1000);
 
-    // Panel bg
+    // Panel bg with tech aesthetic
     const bg = this.add.graphics();
-    bg.fillStyle(0x0a0a0a, 0.85);
-    bg.fillRect(0, 0, 180, 293);
-    bg.lineStyle(1, 0x00ff00, 0.3);
-    bg.strokeRect(0, 0, 180, 293);
+    bg.fillStyle(0x0a0a14, 0.9);
+    bg.fillRoundedRect(0, 0, 180, 293, 4);
+    bg.lineStyle(1, 0x00ff00, 0.25);
+    bg.strokeRoundedRect(0, 0, 180, 293, 4);
+    bg.lineStyle(1, 0x00ff44, 0.08);
+    bg.strokeRoundedRect(2, 2, 176, 289, 3);
+    // Corner accents
+    bg.lineStyle(2, 0x00ff88, 0.5);
+    bg.lineBetween(0, 0, 14, 0);
+    bg.lineBetween(0, 0, 0, 14);
+    bg.lineBetween(180, 0, 166, 0);
+    bg.lineBetween(180, 0, 180, 14);
+    bg.lineBetween(0, 293, 14, 293);
+    bg.lineBetween(0, 293, 0, 279);
+    bg.lineBetween(180, 293, 166, 293);
+    bg.lineBetween(180, 293, 180, 279);
+    // Scan-line effect
+    for (let sy = 6; sy < 293; sy += 4) {
+      bg.lineStyle(1, 0x00ff00, 0.02);
+      bg.lineBetween(2, sy, 178, sy);
+    }
     this.trainPanel.add(bg);
 
     // Title
