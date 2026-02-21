@@ -33,7 +33,9 @@ const config: Phaser.Types.Core.GameConfig = {
 // Launch the game
 const game = new Phaser.Game(config);
 
-// Register glow/bloom post-FX pipelines (Phase 6: Glowing Wasteland)
-registerGlowPipelines(game);
+// Register glow/bloom post-FX pipelines after renderer is ready (Phase 6: Glowing Wasteland)
+game.events.once("ready", () => {
+  registerGlowPipelines(game);
+});
 
 console.log("⚔️ Polymer Wars — Client initialized (Phase 6: Glow Enabled)");

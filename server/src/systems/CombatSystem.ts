@@ -189,6 +189,7 @@ export function tickCombatSystem(
   }
 
   // ── 3. Turret auto-attack (buildings shoot nearest enemy) ──
+  const killedThisTick = new Set<number>();
   for (const building of state.buildings.values()) {
     if (building.isConstructing) continue;
     // Disabled by EMP / Resource Freeze
@@ -217,6 +218,7 @@ export function tickCombatSystem(
 
     for (const unit of candidates) {
       if (unit.ownerId === building.ownerId) continue;
+      if (killedThisTick.has(unit.id)) continue; // already killed by another turret
       // Skip allied units
       if (areAllied(building.ownerId, unit.ownerId)) continue;
       const dist = distance(building, unit);
@@ -226,10 +228,11 @@ export function tickCombatSystem(
       }
     }
 
-    if (nearest) {
+    if (nearest && !killedThisTick.has(nearest.id)) {
       const turretDmgF = FixedMath.mul(FixedMath.fromFloat(turretDps), damagePerTickF);
       nearest.hp -= FixedMath.toFloat(turretDmgF);
       if (nearest.hp <= 0) {
+        killedThisTick.add(nearest.id);
         events.push({ type: "unit_died", id: nearest.id });
         state.removeUnit(nearest.id);
       }

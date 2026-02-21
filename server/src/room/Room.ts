@@ -116,6 +116,9 @@ export class Room {
     // Notify others
     this.broadcastRoomUpdate();
 
+    // Send faction list to the new player (and refresh for all)
+    this.broadcastFactionList();
+
     return player;
   }
 
@@ -364,6 +367,11 @@ export class Room {
       this.replayRecorder.recordCommand(this.gameState.tick, playerId, msg);
     }
 
+    // Validate coordinates to prevent NaN/Infinity/out-of-bounds
+    const mapSize = BALANCE.MAP_SIZE;
+    const validCoord = (v: unknown): v is number =>
+      typeof v === "number" && Number.isFinite(v) && v >= 0 && v < mapSize;
+
     switch (msg.type) {
       case ClientMessageType.SET_READY:
         player.isReady = msg.ready;
@@ -382,7 +390,7 @@ export class Room {
           // Validate faction exists
           const allFactions = getAllFactionIds();
           if (!allFactions.includes(factionId)) {
-            sendMessage(player.ws!, {
+            if (player.ws) sendMessage(player.ws, {
               type: ServerMessageType.FACTION_REJECTED,
               reason: "Invalid faction",
             });
@@ -393,7 +401,7 @@ export class Room {
             (p) => p.id !== playerId && p.factionId === factionId,
           );
           if (isTaken) {
-            sendMessage(player.ws!, {
+            if (player.ws) sendMessage(player.ws, {
               type: ServerMessageType.FACTION_REJECTED,
               reason: "Faction already taken",
             });
@@ -434,7 +442,7 @@ export class Room {
         break;
 
       case ClientMessageType.PING:
-        if (this.gameState && this.pingState) {
+        if (this.gameState && this.pingState && validCoord(msg.x) && validCoord(msg.y)) {
           const ping = tryCreatePing(
             this.pingState,
             playerId,
@@ -453,7 +461,7 @@ export class Room {
         break;
 
       case ClientMessageType.MOVE:
-        if (this.gameState && this.gameMap) {
+        if (this.gameState && this.gameMap && validCoord(msg.targetX) && validCoord(msg.targetY)) {
           for (const unitId of msg.unitIds) {
             const unit = this.gameState.units.get(unitId);
             if (unit && unit.ownerId === playerId) {
@@ -503,7 +511,7 @@ export class Room {
         break;
 
       case ClientMessageType.BUILD:
-        if (this.gameState) {
+        if (this.gameState && validCoord(msg.x) && validCoord(msg.y)) {
           const building = placeBuilding(
             this.gameState,
             player,
@@ -546,7 +554,8 @@ export class Room {
               const hardCost = BALANCE.HQ_UPGRADE_COST_HARD[nextTier - 1];
               if (player.spend(softCost, hardCost)) {
                 building.tier = nextTier;
-                const newMaxHp = BALANCE.HQ_HP[nextTier - 1];
+                const hpMult = player.factionBonus?.hpMultiplier ?? 1;
+                const newMaxHp = Math.round(BALANCE.HQ_HP[nextTier - 1] * hpMult);
                 const hpGain = newMaxHp - building.maxHp;
                 building.maxHp = newMaxHp;
                 building.hp = Math.min(building.hp + hpGain, building.maxHp);
@@ -633,7 +642,7 @@ export class Room {
         break;
 
       case ClientMessageType.SUPER_WEAPON:
-        if (this.gameState && this.superWeaponSystem) {
+        if (this.gameState && this.superWeaponSystem && validCoord(msg.x) && validCoord(msg.y)) {
           const check = this.superWeaponSystem.canFire(
             player,
             msg.weaponType,
@@ -641,7 +650,7 @@ export class Room {
             this.gameState.tick,
           );
           if (!check.ok) {
-            sendMessage(player.ws!, {
+            if (player.ws) sendMessage(player.ws, {
               type: ServerMessageType.ERROR,
               message: check.reason ?? "Cannot fire super weapon",
             });
@@ -717,14 +726,19 @@ export class Room {
   }
 
   private onTick(state: GameState, players: Map<number, Player>): void {
-    // 0. Compute pollution speed multipliers
+    // 0. Compute combined speed multipliers (pollution + faction bonus)
     const speedMultipliers = new Map<number, number>();
-    if (this.pollutionSystem) {
-      for (const player of players.values()) {
-        if (player.isEliminated) continue;
-        const mult = this.pollutionSystem.getSpeedMultiplier(player.pollution);
-        if (mult < 1) speedMultipliers.set(player.id, mult);
+    for (const player of players.values()) {
+      if (player.isEliminated) continue;
+      let mult = 1;
+      // Pollution debuff
+      if (this.pollutionSystem) {
+        mult *= this.pollutionSystem.getSpeedMultiplier(player.pollution);
       }
+      // Faction speed bonus
+      const factionSpeed = player.factionBonus?.moveSpeedMultiplier ?? 1;
+      mult *= factionSpeed;
+      if (mult !== 1) speedMultipliers.set(player.id, mult);
     }
 
     // 1. Movement (with pollution speed debuffs + storm blocking)
@@ -930,18 +944,12 @@ export class Room {
 
         // Handle acid rain tower destruction broadcasts
         for (const action of eventResult.actions) {
-          if (action.type === "damage_towers") {
-            // Find destroyed towers and broadcast
-            for (const building of state.buildings.values()) {
-              if (
-                building.type === BuildingType.TOWER_TURRET &&
-                building.hp <= 0
-              ) {
-                this.broadcastAll({
-                  type: ServerMessageType.BUILDING_DESTROYED,
-                  buildingId: building.id,
-                });
-              }
+          if (action.type === "damage_towers" && action.destroyedIds) {
+            for (const buildingId of action.destroyedIds) {
+              this.broadcastAll({
+                type: ServerMessageType.BUILDING_DESTROYED,
+                buildingId,
+              });
             }
           }
         }
@@ -1042,8 +1050,7 @@ export class Room {
 
       // Count owner units vs enemy units within 3 tiles
       let ownerUnits = 0;
-      let capturer = -1;
-      let capturerCount = 0;
+      const enemyCounts = new Map<number, number>();
 
       for (const unit of state.units.values()) {
         const dist = distance(unit, building);
@@ -1051,13 +1058,17 @@ export class Room {
         if (unit.ownerId === building.ownerId) {
           ownerUnits++;
         } else if (unit.ownerId !== 0) {
-          // Track which enemy has the most units nearby
-          if (unit.ownerId === capturer) {
-            capturerCount++;
-          } else if (capturerCount === 0) {
-            capturer = unit.ownerId;
-            capturerCount = 1;
-          }
+          enemyCounts.set(unit.ownerId, (enemyCounts.get(unit.ownerId) ?? 0) + 1);
+        }
+      }
+
+      // Find enemy with highest unit count nearby
+      let capturer = -1;
+      let capturerCount = 0;
+      for (const [playerId, count] of enemyCounts) {
+        if (count > capturerCount) {
+          capturer = playerId;
+          capturerCount = count;
         }
       }
 
@@ -1331,6 +1342,17 @@ export class Room {
 
   destroy(): void {
     this.gameLoop?.stop();
+    this.players.clear();
+    this.spectators.clear();
+    this.reconnectTokens.clear();
+    this.gameState = null;
+    this.gameMap = null;
+    this.fogOfWar = null;
+    this.diplomacy = null;
+    this.eventSystem = null;
+    this.pollutionSystem = null;
+    this.superWeaponSystem = null;
+    this.replayRecorder = null;
     console.log(`[Room ${this.id}] Destroyed`);
   }
 }

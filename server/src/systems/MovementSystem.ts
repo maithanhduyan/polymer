@@ -20,7 +20,7 @@ export function tickMovementSystem(
   const tickRate = FixedMath.fromInt(BALANCE.TICK_RATE);
 
   for (const unit of state.units.values()) {
-    if (!unit.path || !unit.pathIndex || unit.pathIndex >= unit.path.length) continue;
+    if (!unit.path || unit.pathIndex == null || unit.pathIndex >= unit.path.length) continue;
 
     // Check if next waypoint is blocked (e.g., toxic storm)
     const nextWaypoint = unit.path[unit.pathIndex];
@@ -33,15 +33,10 @@ export function tickMovementSystem(
     }
 
     let speedFixed = FixedMath.fromFloat(getUnitSpeed(unit.type));
-    // Apply pollution speed debuff
+    // Apply combined speed multiplier (pollution + faction bonus)
     const multiplier = speedMultipliers?.get(unit.ownerId);
     if (multiplier !== undefined) {
       speedFixed = FixedMath.mul(speedFixed, FixedMath.fromFloat(multiplier));
-    }
-    // Apply faction speed bonus
-    const player = (state as any)._factionSpeedLookup?.get(unit.ownerId);
-    if (player !== undefined && player !== 1) {
-      speedFixed = FixedMath.mul(speedFixed, FixedMath.fromFloat(player));
     }
 
     const movePerTick = FixedMath.div(speedFixed, tickRate); // tiles per tick

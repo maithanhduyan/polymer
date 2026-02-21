@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import Phaser from "phaser";
-import { GameMode } from "@polymer/shared";
+import { GameMode, FACTIONS, type FactionId } from "@polymer/shared";
 import { Socket } from "../networking/Socket.js";
 import { CommandSender } from "../networking/CommandSender.js";
 import { StateReceiver } from "../networking/StateReceiver.js";
@@ -240,6 +240,17 @@ export class MenuScene extends Phaser.Scene {
 
     this.receiver.onGameStart = (state) => {
       this.lobbyState = LobbyState.STARTING;
+
+      // Stop FactionSelectScene if it's still open
+      if (this.scene.isActive("FactionSelectScene") || this.scene.isPaused("FactionSelectScene")) {
+        this.scene.stop("FactionSelectScene");
+      }
+
+      // Ensure MenuScene is active (may have been paused by FactionSelectScene)
+      if (!this.scene.isActive("MenuScene")) {
+        this.scene.resume("MenuScene");
+      }
+
       this.statusText.setText("🚀 Game starting...");
       sfx.resume();
       sfx.gameStart();
@@ -390,6 +401,14 @@ export class MenuScene extends Phaser.Scene {
     this.changeNameBtn.setVisible(false);
 
     this.updateReadyButton();
+
+    // Launch FactionSelectScene as overlay for faction picking
+    this.scene.pause("MenuScene");
+    this.scene.launch("FactionSelectScene", {
+      socket: this.socket,
+      sender: this.sender,
+      receiver: this.receiver,
+    });
   }
 
   private exitRoomUI(): void {
@@ -397,6 +416,11 @@ export class MenuScene extends Phaser.Scene {
     this.roomId = "";
     this.isHost = false;
     this.isReady = false;
+
+    // Stop FactionSelectScene if still open
+    if (this.scene.isActive("FactionSelectScene")) {
+      this.scene.stop("FactionSelectScene");
+    }
 
     this.roomIdText.setVisible(false);
     this.statusText.setText("✓ Connected — Create or join a game");
@@ -425,7 +449,7 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
-  private updatePlayerList(players: { id: number; name: string; ready: boolean; teamId?: number }[]): void {
+  private updatePlayerList(players: { id: number; name: string; ready: boolean; teamId?: number; factionId?: FactionId }[]): void {
     this.playerListContainer.removeAll(true);
 
     // Header
@@ -473,6 +497,20 @@ export class MenuScene extends Phaser.Scene {
           color: isMe ? "#88ff88" : "#aaaaaa",
         });
       this.playerListContainer.add(nameText);
+
+      // Faction badge
+      if (p.factionId) {
+        const faction = FACTIONS[p.factionId];
+        if (faction) {
+          const factionBadge = this.add
+            .text(200, y + 5, faction.name.replace(/^The\s+/, ""), {
+              fontSize: "9px",
+              fontFamily: "monospace",
+              color: faction.colors.glowColor,
+            });
+          this.playerListContainer.add(factionBadge);
+        }
+      }
 
       // Host badge
       if (i === 0) {

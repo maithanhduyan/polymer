@@ -6,6 +6,7 @@ import {
   ServerMessageType,
   type AllianceData,
   type DayPhase,
+  type FactionId,
   type GameEvent,
   type GameStateSnapshot,
   type KillFeedEntry,
@@ -53,7 +54,7 @@ export class StateReceiver {
   onBuildingDestroyed?: (buildingId: number) => void;
   onStateDelta?: (changes: StateChange[]) => void;
   onGameOver?: (winnerId: number) => void;
-  onRoomUpdate?: (players: { id: number; name: string; ready: boolean; teamId?: number }[]) => void;
+  onRoomUpdate?: (players: { id: number; name: string; ready: boolean; teamId?: number; factionId?: FactionId }[]) => void;
   onError?: (message: string) => void;
   onAllianceFormed?: (alliance: AllianceData) => void;
   onAllianceBroken?: (player1Id: number, player2Id: number, reason: string) => void;
@@ -80,6 +81,15 @@ export class StateReceiver {
   scars: MapScar[] = [];
   activePings: TacticalPing[] = [];
   killFeed: KillFeedEntry[] = [];
+
+  // Faction callbacks
+  onFactionConfirmed?: (playerId: number, factionId: FactionId) => void;
+  onFactionRejected?: (reason: string) => void;
+  onFactionList?: (factions: { id: FactionId; name: string; taken: boolean }[]) => void;
+
+  // Faction state
+  myFactionId: FactionId | null = null;
+  factionList: { id: FactionId; name: string; taken: boolean }[] = [];
 
   // Auth callbacks
   onAuthSuccess?: (token: string, account: PlayerAccount) => void;
@@ -254,6 +264,23 @@ export class StateReceiver {
 
       case ServerMessageType.COMBAT_NUMBER:
         this.onCombatNumber?.(msg.targetId, msg.x, msg.y, msg.damage, msg.isCrit);
+        break;
+
+      // ── Faction ──
+      case ServerMessageType.FACTION_CONFIRMED:
+        if (msg.playerId === this.playerId) {
+          this.myFactionId = msg.factionId;
+        }
+        this.onFactionConfirmed?.(msg.playerId, msg.factionId);
+        break;
+
+      case ServerMessageType.FACTION_REJECTED:
+        this.onFactionRejected?.(msg.reason);
+        break;
+
+      case ServerMessageType.FACTION_LIST:
+        this.factionList = msg.factions;
+        this.onFactionList?.(msg.factions);
         break;
 
       case ServerMessageType.ERROR:

@@ -13,11 +13,11 @@ import {
   FactionId,
   FACTIONS,
   getAllFactionIds,
-  ServerMessageType,
   type FactionConfig,
 } from "@polymer/shared";
 import type { CommandSender } from "../networking/CommandSender.js";
 import type { Socket } from "../networking/Socket.js";
+import type { StateReceiver } from "../networking/StateReceiver.js";
 import { sfx } from "../audio/SFXManager.js";
 
 interface FactionCardUI {
@@ -32,8 +32,10 @@ interface FactionCardUI {
 }
 
 export class FactionSelectScene extends Phaser.Scene {
+  // @ts-ignore kept for future use
   private socket!: Socket;
   private sender!: CommandSender;
+  private receiver!: StateReceiver;
   private cards: FactionCardUI[] = [];
   private selectedFactionId: FactionId | null = null;
   // @ts-ignore used for layout reference
@@ -42,15 +44,17 @@ export class FactionSelectScene extends Phaser.Scene {
   private subtitleText!: Phaser.GameObjects.Text;
   private confirmBtn!: Phaser.GameObjects.Container;
   private takenFactions = new Set<FactionId>();
-  private messageHandler!: (msg: any) => void;
+  // @ts-ignore used for state tracking
+  private confirmed = false;
 
   constructor() {
     super({ key: "FactionSelectScene" });
   }
 
-  init(data: { socket: Socket; sender: CommandSender }) {
+  init(data: { socket: Socket; sender: CommandSender; receiver: StateReceiver }) {
     this.socket = data.socket;
     this.sender = data.sender;
+    this.receiver = data.receiver;
   }
 
   create(): void {
@@ -61,62 +65,83 @@ export class FactionSelectScene extends Phaser.Scene {
 
     // Title
     this.titleText = this.add
-      .text(width / 2, 40, "CHOOSE YOUR FACTION", {
+      .text(width / 2, 30, "CHOOSE YOUR FACTION", {
         fontFamily: "monospace",
-        fontSize: "28px",
+        fontSize: "24px",
         color: "#ffffff",
         fontStyle: "bold",
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(10);
 
     this.subtitleText = this.add
-      .text(width / 2, 72, "Each faction grants unique bonuses and a glow identity", {
+      .text(width / 2, 58, "Each faction grants unique bonuses and a glow identity", {
         fontFamily: "monospace",
-        fontSize: "14px",
+        fontSize: "12px",
         color: "#888888",
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(10);
 
-    // Build faction cards in 2 rows of 4
+    // Build faction cards in 2 rows of 4 — responsive sizing
     const allFactions = getAllFactionIds();
-    const cardW = 220;
-    const cardH = 200;
-    const gap = 16;
     const cols = 4;
+    const rows = 2;
+    const padding = 24;
+    const topOffset = 95; // space for title + subtitle
+    const bottomOffset = 80; // space for confirm button
+    const gap = 12;
+    const availW = width - padding * 2;
+    const availH = height - topOffset - bottomOffset;
+    const cardW = Math.min(200, (availW - (cols - 1) * gap) / cols);
+    const cardH = Math.min(180, (availH - (rows - 1) * gap) / rows);
     const startX = width / 2 - ((cols * cardW + (cols - 1) * gap) / 2) + cardW / 2;
-    const startY = 120;
+    const startY = topOffset + cardH / 2;
 
     allFactions.forEach((factionId, idx) => {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
       const cx = startX + col * (cardW + gap);
-      const cy = startY + row * (cardH + gap + 10);
+      const cy = startY + row * (cardH + gap);
 
       const card = this.createFactionCard(factionId, cx, cy, cardW, cardH);
       this.cards.push(card);
     });
 
     // Confirm button
-    this.confirmBtn = this.createConfirmButton(width / 2, height - 60);
+    this.confirmBtn = this.createConfirmButton(width / 2, height - 45);
+    this.confirmBtn.setDepth(10);
 
-    // Listen for server messages
-    this.messageHandler = (msg: any) => {
-      if (msg.type === ServerMessageType.FACTION_CONFIRMED) {
-        if (msg.playerId !== undefined) {
-          // Another player picked a faction
-          this.refreshTakenState();
-        }
-      } else if (msg.type === ServerMessageType.FACTION_REJECTED) {
-        this.showError(msg.reason);
-      } else if (msg.type === ServerMessageType.FACTION_LIST) {
-        this.takenFactions.clear();
-        for (const f of msg.factions) {
-          if (f.taken) this.takenFactions.add(f.id);
-        }
-        this.refreshTakenState();
+    // Listen via StateReceiver callbacks
+    this.confirmed = false;
+
+    this.receiver.onFactionConfirmed = (playerId, factionId) => {
+      // If it's us, mark confirmed and close scene
+      if (playerId === this.receiver.playerId) {
+        this.confirmed = true;
+        this.selectedFactionId = factionId;
+        // Brief feedback then close
+        this.time.delayedCall(400, () => {
+          this.scene.stop("FactionSelectScene");
+          this.scene.resume("MenuScene");
+        });
       }
+      // Update taken state regardless
+      this.takenFactions.add(factionId);
+      this.refreshTakenState();
     };
-    this.socket.onMessage(this.messageHandler);
+
+    this.receiver.onFactionRejected = (reason) => {
+      this.showError(reason);
+    };
+
+    this.receiver.onFactionList = (factions) => {
+      this.takenFactions.clear();
+      for (const f of factions) {
+        if (f.taken) this.takenFactions.add(f.id);
+      }
+      this.refreshTakenState();
+    };
   }
 
   private createFactionCard(
@@ -302,9 +327,11 @@ export class FactionSelectScene extends Phaser.Scene {
   }
 
   shutdown(): void {
-    // Cleanup message handler
-    if (this.messageHandler) {
-      this.socket.removeHandler(this.messageHandler);
+    // Cleanup StateReceiver callbacks
+    if (this.receiver) {
+      this.receiver.onFactionConfirmed = undefined;
+      this.receiver.onFactionRejected = undefined;
+      this.receiver.onFactionList = undefined;
     }
   }
 }

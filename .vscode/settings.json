@@ -134,6 +134,7 @@
     "eval": false,
     "Invoke-Expression": false,
     "iex": false,
-    "New-Item": true
+    "New-Item": true,
+    "Get-NetTCPConnection": true,
   },
 }

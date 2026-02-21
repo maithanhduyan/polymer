@@ -11,6 +11,7 @@ import type { GameMap } from "../game/Map.js";
 export interface EventAction {
   type: "damage_towers" | "reveal_bunkers" | "spawn_resources" | "block_area";
   event: GameEvent;
+  destroyedIds?: number[];
 }
 
 export class EventSystem {
@@ -108,7 +109,7 @@ export class EventSystem {
 
     return {
       event,
-      actions: [{ type: "damage_towers", event }],
+      actions: [{ type: "damage_towers", event, destroyedIds: towersToDestroy }],
     };
   }
 
