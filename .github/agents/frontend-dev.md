@@ -2,7 +2,7 @@
 name: FrontendDev
 description: Phaser 3 client implementation — rendering, input, UI, networking
 argument-hint: Implement a client feature, fix a UI bug, or optimize rendering
-tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions', 'chroma/*']
+tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions', 'chroma/*', 'rabbitmq/*']
 agents: ['BackendDev', 'Tester']
 handoffs:
   - label: Request Backend API
@@ -80,11 +80,41 @@ client/
 - Implement Fog of War rendering (dark, explored-but-hidden, visible)
 - Particle effects for explosions, acid rain, toxic storms
 
+### Glow & Visual Effects Pipeline (GENE UPGRADE v2)
+> Implement the "Glowing Wasteland" visual signature that makes Polymer Wars instantly recognizable
+- **Bloom post-processing**: WebGL shader pipeline using Phaser 3's pipeline manager
+  - Add custom `GlowPipeline` class extending `Phaser.Renderer.WebGL.Pipelines.PostFXPipeline`
+  - Apply selective bloom to sprites tagged with `glowLayer: true`
+  - Performance: bloom pass only on glow-tagged objects, NOT full-screen
+- **Additive blend glow**: Glow sprites rendered as separate layers with `BlendMode.ADD`
+- **Light maps for night cycle**: During night phase, only buildings and plastic resources emit light
+  - Use Phaser 3 Light system (`this.lights.enable()`) for dynamic point lights
+  - Each building gets a faction-colored point light with radius proportional to building tier
+- **Particle VFX system** using ObjectPool:
+  - Explosion: 30 particles, faction-colored, 0.5s burst → fade
+  - Resource pickup: 8 sparkle particles, float upward
+  - Building construction: Glow pulse ring expanding outward
+  - Toxic storm: Green particle rain with ground glow spots
+- **Performance quality tiers** (player-selectable in settings):
+  - `LOW`: No bloom, no particles, static lighting → target: 60 FPS on integrated GPU
+  - `MED`: Bloom on buildings only, reduced particles → target: 60 FPS on mid-range
+  - `HIGH`: Full bloom, all particles, dynamic lighting → target: 60 FPS on dedicated GPU
+
 ### Scene Management
 - **BootScene**: Load all assets (spritesheets, tilemaps, audio)
 - **MenuScene**: Main menu → lobby → room join/create
 - **GameScene**: Primary gameplay — map, units, buildings, combat
 - **HUDScene**: Overlay UI running parallel to GameScene
+- **TutorialScene** (GENE UPGRADE v2): Guided FTUE experience
+  - Step-by-step onboarding with highlight overlays and instruction panels
+  - AI opponent with scripted behavior for predictable learning experience
+  - Covers: camera controls → resource gathering → building → training → combat → victory
+  - Progress persisted to localStorage — skip if completed
+- **ReplayScene** (GENE UPGRADE v2): Watch recorded matches
+  - Timeline scrub bar with play/pause/speed controls (0.5x, 1x, 2x, 4x)
+  - Toggle fog of war per player or omniscient view
+  - Click unit to follow with camera auto-track
+  - Overlay statistics panel (resources, army value, APM graph)
 
 ### Input Handling
 - Left-click: Select unit / building
@@ -229,3 +259,45 @@ Maintain `docs/logs/frontend-dev/phase-N.md` with progress, decisions, and block
 | **Query** | Before implementing new visuals — recall proven VFX recipes, Phaser patterns, perf tricks |
 | **Store** | After implementing a scene, tuning an animation, or solving a rendering performance issue |
 | **Update** | When a visual approach is refined in the polish phase (Phase 4) |
+
+---
+
+## RabbitMQ Event Bus (Agent Communication)
+
+Your queue `agent.frontend-dev` receives task assignments, API notifications, and asset deliveries.
+
+### Startup Protocol
+
+1. Call `rabbitmq_agent_receive` with `agent: "frontend-dev"` — read all pending events
+2. Prioritize: `backend.protocol-change` (breaking) > `bug.frontend.*` > `task.frontend.*` > `asset.delivered`
+
+### Events You Receive
+
+| Routing Key | From | Action |
+|---|---|---|
+| `task.frontend.*` | PM/Autonomous | Implement client feature |
+| `spec.frontend-ready` | BA | Read spec, start implementation |
+| `design.approved` | GameDesigner | New design ready to implement |
+| `backend.api-ready` | BackendDev | New server message type — integrate |
+| `backend.protocol-change` | BackendDev | **URGENT** — protocol changed, update client |
+| `bug.frontend.*` | Tester | Fix client bug |
+| `test.frontend-fail` | Tester | Test failing — investigate and fix |
+| `asset.delivered` | AssetCreator | New sprites/audio ready — integrate |
+| `phase.started` | Autonomous | Prepare for new phase work |
+
+### Events You Send
+
+| Routing Key | When | Example |
+|---|---|---|
+| `frontend.ready` | Feature implemented + builds | `{"scene": "GameScene", "feature": "unit selection"}` |
+| `frontend.api-request` | Need new server API | `{"need": "GET_MATCH_HISTORY response with pagination"}` |
+| `frontend.asset-request` | Need new assets | `{"type": "spritesheet", "name": "hot_plastic_sprayer"}` |
+| `bug.fixed` | Bug fix committed | `{"bug": "HUD flicker on resize", "fix": "..."}` |
+| `task.completed` | Task finished | `{"task": "Minimap rendering"}` |
+
+### Rules
+
+- **ALWAYS** read event bus at session start
+- **ALWAYS** check for `backend.protocol-change` before starting any network-related work
+- **ALWAYS** publish `frontend.ready` when a scene or feature is complete and builds
+- When you need new assets, publish `frontend.asset-request` — don't block waiting on handoff

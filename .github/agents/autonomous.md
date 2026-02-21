@@ -2,7 +2,7 @@
 name: Autonomous
 description: Autonomous game creation orchestrator — drives the full dev loop from zero to production
 argument-hint: Run the full game creation loop, or execute a specific phase
-tools: [vscode, execute/runNotebookCell, execute/testFailure, execute/getTerminalOutput, execute/awaitTerminal, execute/killTerminal, execute/runTask, execute/createAndRunTask, execute/runInTerminal, read, agent, edit, search, web, 'chroma/*', todo]
+tools: [vscode, execute/runNotebookCell, execute/testFailure, execute/getTerminalOutput, execute/awaitTerminal, execute/killTerminal, execute/runTask, execute/createAndRunTask, execute/runInTerminal, read, agent, edit, search, web, 'chroma/*', 'rabbitmq/*', todo]
 agents: ['SuperAgent', 'ProjectManager', 'FrontendDev', 'BackendDev', 'Tester', 'DevOps', 'BusinessAnalyst', 'GameDesigner', 'AssetCreator', 'B3K Brainstorming Coach', 'B3K Creative Problem Solver']
 handoffs:
   - label: Specs & Requirements
@@ -608,3 +608,57 @@ Step 5 (GATE):
   → Store: lessons learned from this phase
   → Store: any unused creative ideas for future phases
 ```
+
+---
+
+## RabbitMQ Event Bus (Agent Communication)
+
+You are the **master orchestrator**. Use RabbitMQ to coordinate the entire pipeline asynchronously.
+Your queue `agent.autonomous` subscribes to `phase.*`, `gate.*`, `escalation.*`, `decision.*`.
+
+### Startup Protocol (add to ASSESS step)
+
+1. Call `rabbitmq_health_check` — if broker is down, start it via `docker compose up -d rabbitmq`
+2. Call `rabbitmq_setup_agent_infra` — idempotent, safe to call every session
+3. Call `rabbitmq_agent_workflow_status` — see which agents have pending work
+4. Call `rabbitmq_agent_receive` with `agent: "autonomous"` — read gate results, escalations
+
+### Integration with Master Loop
+
+| Loop Step | RabbitMQ Action |
+|---|---|
+| **ASSESS** | `rabbitmq_agent_workflow_status` + `rabbitmq_agent_receive` — check pipeline |
+| **PLAN** | Identify which agents need tasks, prepare routing keys |
+| **EXECUTE** | `rabbitmq_agent_send` with `from: "autonomous"` — dispatch tasks via `task.*` keys |
+| **VERIFY** | `rabbitmq_agent_receive` — check test reports, completion signals |
+| **GATE** | `rabbitmq_agent_send` with `eventType: "phase.gate-check"` — trigger gate review |
+| **ADVANCE** | `rabbitmq_agent_send` with `eventType: "phase.started"` — announce next phase |
+
+### Events You Send
+
+| Routing Key | When |
+|---|---|
+| `phase.started` | New phase begins — all agents get notified |
+| `phase.gate-check` | Request gate review from SuperAgent |
+| `task.backend.*` | Assign backend work |
+| `task.frontend.*` | Assign frontend work |
+| `task.test.*` | Request test runs |
+| `task.asset.*` | Request asset creation |
+| `task.spec-needed` | Request specs from BA |
+| `decision.*` | Architectural decisions |
+
+### Events You Receive
+
+| Routing Key | Action |
+|---|---|
+| `phase.completed` | Phase work done — transition to VERIFY |
+| `gate.pass` | Approved — advance to next phase |
+| `gate.fail` | Rejected — address blockers |
+| `escalation.*` | Handle via Creative Problem Solver or direct intervention |
+
+### Rules
+
+- **ALWAYS** call `rabbitmq_setup_agent_infra` once per orchestration session
+- **ALWAYS** announce phase transitions via `phase.started` so all agents prepare
+- Use event bus for async coordination; use handoffs for synchronous delegation
+- Check `rabbitmq_agent_workflow_status` before every PLAN step to detect stuck agents

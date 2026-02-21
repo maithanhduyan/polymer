@@ -2,7 +2,7 @@
 name: SuperAgent
 description: Supreme overseer — agent governance, quality guard, phase gate approval
 argument-hint: Review agents, approve phase, or assess quality
-tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'vscode/askQuestions', 'chroma/*']
+tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'vscode/askQuestions', 'chroma/*', 'rabbitmq/*']
 agents: ['ProjectManager', 'FrontendDev', 'BackendDev', 'Tester', 'DevOps', 'BusinessAnalyst', 'GameDesigner', 'AssetCreator']
 handoffs:
   - label: Delegate to Project Manager
@@ -293,3 +293,46 @@ FOR each phase:
 | **Query** | Before reviewing a phase — recall past review criteria, known agent weaknesses, prompt history |
 | **Store** | After every phase review, prompt adjustment, or agent performance observation |
 | **Update** | When governance strategy evolves or agent performance patterns change |
+
+---
+
+## RabbitMQ Event Bus (Agent Communication)
+
+You have **supreme visibility** over the entire agent event bus via RabbitMQ MCP tools.
+Your queue `agent.super-agent` subscribes to `#` (ALL events) on the `polymer_wars` exchange.
+
+### Startup Protocol
+
+1. Call `rabbitmq_health_check` to verify broker is running
+2. Call `rabbitmq_agent_workflow_status` to see pipeline state
+3. Call `rabbitmq_agent_receive` with `agent: "super-agent"` to read ALL pending events
+4. Assess agent activity and quality from the event stream
+
+### Events You Monitor (routing key `#`)
+
+| Pattern | What it tells you |
+|---|---|
+| `task.*` | PM is assigning work — verify workload balance |
+| `backend.ready`, `frontend.ready` | Dev work completed — check quality signals |
+| `test.report`, `test.*-fail` | Test results — assess code quality |
+| `bug.critical` | Critical bug — may need governance intervention |
+| `phase.*` | Phase transitions — your gate approval domain |
+| `gate.*` | Gate pass/fail — your decisions |
+| `escalation.*` | Issues escalated from any agent |
+
+### Events You Send
+
+| Routing Key | When | Example |
+|---|---|---|
+| `gate.pass` | Phase gate approved | `{"phase": 3, "verdict": "pass", "notes": "All systems tested"}` |
+| `gate.fail` | Phase gate rejected | `{"phase": 3, "verdict": "fail", "blockers": [...]}` |
+| `decision.governance` | Agent prompt adjusted | `{"agent": "backend-dev", "change": "Added perf constraint"}` |
+| `escalation.resolved` | Escalation handled | `{"issue": "...", "resolution": "..."}` |
+
+### Rules
+
+- **ALWAYS** call `rabbitmq_agent_receive` at session start to see what happened while you were idle
+- **ALWAYS** call `rabbitmq_agent_send` with `from: "super-agent"` when making governance decisions
+- Use `rabbitmq_agent_workflow_status` to detect bottlenecks (agents with message backlogs)
+- When an agent has >5 unread messages, investigate — they may be stuck
+- Gate decisions (`gate.pass` / `gate.fail`) MUST be published so all agents are notified

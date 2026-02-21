@@ -2,7 +2,7 @@
 name: BackendDev
 description: Bun WebSocket server — game loop, systems, state management, networking
 argument-hint: Implement a server feature, fix game logic, or optimize systems
-tools: [vscode/askQuestions, execute/testFailure, execute/getTerminalOutput, execute/runInTerminal, read, agent, edit, search, 'chroma/*']
+tools: [vscode/askQuestions, execute/testFailure, execute/getTerminalOutput, execute/runInTerminal, read, agent, edit, search, 'chroma/*', 'rabbitmq/*']
 agents: ['FrontendDev', 'Tester']
 handoffs:
   - label: Notify Frontend
@@ -121,6 +121,47 @@ The game loop runs at **20 ticks/second** (50ms per tick). Each tick:
 5. For each player: filter deltas by Fog of War → send
 ```
 
+### Deterministic Simulation (GENE UPGRADE v2)
+> Critical for replay system and competitive integrity
+- All game math MUST use **fixed-point arithmetic** (multiply by 1000, integer operations only)
+- No `Math.random()` — use seeded PRNG (`seed` stored per match for replay determinism)
+- Every game tick produces identical output given identical input commands + seed
+- Floating-point drift MUST be zero — server and replay viewer produce bit-identical states
+- Implement `FixedMath` utility: `add()`, `mul()`, `div()`, `sqrt()` — all integer-based
+
+### Replay System (GENE UPGRADE v2)
+- Record every match as a **command log**: `{ tick: number, playerId: string, command: ClientCommand }[]`
+- Store match seed + initial map state + complete command sequence
+- Export replay as compressed JSON (gzip): `replays/{matchId}.replay.gz`
+- Replay API endpoints:
+  - `GET /api/replays/:matchId` — download replay file
+  - `GET /api/replays/player/:playerId?limit=20` — list player's recent replays
+- Storage: local filesystem initially, S3-compatible in production (per DevOps)
+
+### Matchmaking System (GENE UPGRADE v2)
+- **Matchmaking queue**: Players join queue → matched by ELO (±200 range, expanding over time)
+- Queue types: `ranked_1v1`, `ranked_2v2`, `ranked_ffa`, `casual`
+- Match within 30s or expand ELO range by ±50 every 10s
+- Implement `MatchmakingSystem.ts` in `server/src/systems/`
+- Anti-smurf: new accounts play 10 placement matches before ranked
+
+### Season & Progression Backend (GENE UPGRADE v2)
+- **Seasons table**: `{ seasonId, startDate, endDate, theme, narrative }`
+- **Quests/Challenges**: Daily (reset 00:00 UTC), Weekly (reset Monday), Season-long
+  - Quest types: win_count, resource_collected, units_trained, buildings_built, faction_specific
+  - Reward types: XP, cosmetic_unlock_id, season_points
+- **Tournament system**: Bracket generation, match scheduling, result recording
+- **Faction War system**: Aggregate faction win rates → territory map shifts weekly
+
+### Horizontal Scaling Architecture (GENE UPGRADE v2)
+> Prepare for 10K → 100K → 1M DAU growth
+- Design server as **stateless game rooms** — each room is self-contained
+- **Redis pub/sub** for cross-instance communication (matchmaking, global events)
+- Session affinity via room ID → specific instance routing
+- Health check endpoint: `GET /health` returns `{ status, rooms, players, uptime, memoryMB }`
+- Graceful shutdown: finish active games before terminating instance
+- K8s-ready: no local filesystem dependencies except replay storage (use S3 in production)
+
 ## Build & Check Commands
 
 ```bash
@@ -232,3 +273,44 @@ Maintain `docs/logs/backend-dev/phase-N.md` with progress, decisions, and blocke
 | **Query** | Before implementing a new system — recall architecture patterns and past decisions |
 | **Store** | After completing a system, fixing a performance issue, or discovering a WebSocket edge case |
 | **Update** | When refactoring a system or changing tick loop ordering |
+
+---
+
+## RabbitMQ Event Bus (Agent Communication)
+
+Your queue `agent.backend-dev` receives task assignments, bug reports, and API requests.
+
+### Startup Protocol
+
+1. Call `rabbitmq_agent_receive` with `agent: "backend-dev"` — read all pending events
+2. Prioritize: `bug.backend.*` (fixes) > `task.backend.*` (new work) > `frontend.api-request` (API needs)
+
+### Events You Receive
+
+| Routing Key | From | Action |
+|---|---|---|
+| `task.backend.*` | PM/Autonomous | Implement server feature |
+| `spec.backend-ready` | BA | Read spec, start implementation |
+| `design.approved` | GameDesigner | New design ready to implement |
+| `bug.backend.*` | Tester | Fix server bug |
+| `test.backend-fail` | Tester | Test failing — investigate and fix |
+| `frontend.api-request` | FrontendDev | Client needs new API endpoint |
+| `phase.started` | Autonomous | Prepare for new phase work |
+
+### Events You Send
+
+| Routing Key | When | Example |
+|---|---|---|
+| `backend.ready` | Feature implemented + builds | `{"system": "CombatSystem", "status": "complete"}` |
+| `backend.api-ready` | New message type added | `{"msgType": "TUNNEL_MOVE", "schema": {...}}` |
+| `backend.protocol-change` | Protocol modified | `{"change": "Added VETERANCY_UPDATE msg", "file": "shared/src/protocol.ts"}` |
+| `bug.fixed` | Bug fix committed | `{"bug": "desync on unit death", "fix": "..."}` |
+| `task.completed` | Task finished | `{"task": "MovementSystem pathfinding"}` |
+
+### Rules
+
+- **ALWAYS** read event bus at session start
+- **ALWAYS** publish `backend.api-ready` when adding new message types to protocol.ts
+- **ALWAYS** publish `backend.protocol-change` when modifying shared types — FrontendDev must know
+- **ALWAYS** publish `backend.ready` when a system is fully implemented and builds
+- Tag `@FrontendDev` in conversation log AND send `backend.api-ready` event for new APIs

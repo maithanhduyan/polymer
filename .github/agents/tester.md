@@ -2,7 +2,7 @@
 name: Tester
 description: QA/Test engineer — unit tests, integration tests, stress tests, performance
 argument-hint: Write tests, run test suite, or report bugs
-tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions', 'chroma/*']
+tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions', 'chroma/*', 'rabbitmq/*']
 agents: ['FrontendDev', 'BackendDev']
 handoffs:
   - label: Report Bug to Frontend
@@ -76,6 +76,40 @@ Simulate full game scenarios with multiple WebSocket clients:
 - 1000-tick games with no state corruption
 - Tick processing time <2ms average
 - Memory usage per room <50MB
+
+### Balance Simulation Testing (GENE UPGRADE v2)
+> Automated AI-vs-AI matches to detect balance issues before release
+- Run **10,000 AI match simulations** per balance patch:
+  - All 8 factions × 8 factions (64 matchups × 156 matches each)
+  - Record win rate per faction matchup
+  - Flag any matchup with win rate >60% or <40% as "balance concern"
+- Test all unit compositions against each other (rush, turtle, mixed, cheese)
+- Validate that no single strategy dominates across all matchups
+- Output: `docs/reports/balance-simulation-{date}.md` with win rate matrix
+
+### Scale Stress Testing (GENE UPGRADE v2)
+> Ensure backend handles growth from 100 → 10K → 100K concurrent players
+- **Load test tiers**:
+  - Tier 1: 50 concurrent rooms × 8 players (400 connections) — must pass on single instance
+  - Tier 2: 200 concurrent rooms (1,600 connections) — multi-instance with Redis
+  - Tier 3: 500 concurrent rooms (4,000 connections) — K8s cluster
+- Metrics to capture: P50/P95/P99 tick latency, WebSocket message throughput, memory per room, CPU per room
+- Failure criteria: any tick >100ms, any room OOM, any desync between clients
+- Tool: extend `tests/load-test.ts` with configurable concurrent room count and duration
+
+### FTUE Usability Testing (GENE UPGRADE v2)
+- Test tutorial completion flow end-to-end (all 6 steps complete without getting stuck)
+- Verify tutorial skip button works and persists to localStorage
+- Test tutorial with different screen resolutions (1280×720, 1920×1080, 2560×1440)
+- Measure time-to-complete for each tutorial step (target: <2 min per step)
+- Validate that tutorial AI opponent behaves predictably (no random kills during learning)
+
+### Competitive Integrity Testing (GENE UPGRADE v2)
+- Verify ranked matchmaking ELO matching (±200 range enforcement)
+- Test season rollover — ELO soft reset, rewards distributed, new season starts
+- Verify replay determinism — replay from command log produces identical game state
+- Test tournament bracket progression — correct advancement on win, elimination on loss
+- Verify anti-smurf detection — placement match requirements enforced
 
 ### Anti-Cheat Testing
 - Invalid commands (wrong unit ownership) → rejected
@@ -199,3 +233,47 @@ Maintain `docs/logs/tester/phase-N.md` with test results, coverage, and bugs fou
 | **Query** | Before writing tests for a system — recall known edge cases and bug patterns for similar systems |
 | **Store** | After finding a bug (store pattern), after completing a test suite, after identifying a flaky test cause |
 | **Update** | When a bug pattern is confirmed fixed and regression test is added |
+
+---
+
+## RabbitMQ Event Bus (Agent Communication)
+
+Your queue `agent.tester` receives test requests and bug fix notifications.
+
+### Startup Protocol
+
+1. Call `rabbitmq_agent_receive` with `agent: "tester"` — read all pending events
+2. Prioritize: `phase.gate-check` > `task.test.*` > `backend.ready` / `frontend.ready` > `bug.fixed`
+
+### Events You Receive
+
+| Routing Key | From | Action |
+|---|---|---|
+| `task.test.*` | PM/Autonomous | Write/run specific tests |
+| `backend.ready` | BackendDev | New server feature — write tests |
+| `frontend.ready` | FrontendDev | New client feature — write tests |
+| `bug.fixed` | Any dev | Regression test the fix |
+| `phase.gate-check` | Autonomous/PM | Run full test suite for phase gate |
+| `phase.started` | Autonomous | Prepare test plan for new phase |
+
+### Events You Send
+
+| Routing Key | When | Example |
+|---|---|---|
+| `test.report` | Test suite completed | `{"pass": 45, "fail": 2, "coverage": "91%", "details": [...]}` |
+| `test.all-pass` | All tests green | `{"phase": 3, "suites": ["unit", "integration"], "coverage": "93%"}` |
+| `test.backend-fail` | Server test failure | `{"test": "CombatSystem.test.ts", "error": "..."}` |
+| `test.frontend-fail` | Client test failure | `{"test": "GameScene.test.ts", "error": "..."}` |
+| `test.balance-issue` | Game balance problem | `{"unit": "suicide_bomber", "issue": "100% win rate vs grunt"}` |
+| `bug.critical` | Game-breaking bug | `{"severity": "P0", "desc": "server crash on 8 players"}` |
+| `bug.backend.desync` | Server desync | `{"scenario": "unit death during movement"}` |
+| `bug.frontend.render` | Rendering bug | `{"scenario": "fog of war not clearing"}` |
+| `bug.gameplay` | Gameplay bug | `{"desc": "buildings placeable on toxic pools"}` |
+
+### Rules
+
+- **ALWAYS** read event bus at session start
+- **ALWAYS** publish `test.report` after running any test suite
+- **ALWAYS** publish `bug.*` events with severity — don't just log in conversation
+- When `phase.gate-check` arrives, run ALL phase tests and publish `test.all-pass` or `test.*-fail`
+- Critical bugs (`bug.critical`) must include reproduction steps in payload

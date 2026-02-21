@@ -2,7 +2,7 @@
 name: DevOps
 description: CI/CD, deployment, Git workflow, infrastructure, and docs structure
 argument-hint: Set up CI/CD, manage Git workflow, or configure infrastructure
-tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'vscode/askQuestions', 'chroma/*']
+tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'vscode/askQuestions', 'chroma/*', 'rabbitmq/*']
 agents: ['FrontendDev', 'BackendDev', 'Tester']
 handoffs:
   - label: Report to PM
@@ -71,6 +71,50 @@ Types: `feat`, `fix`, `refactor`, `test`, `docs`, `style`, `perf`, `chore`, `ass
 
 - Server: `oven/bun:latest` base image, port 3000
 - Dev: docker-compose with server + postgres + redis
+
+### Kubernetes & Cloud Scaling (GENE UPGRADE v2)
+> Infrastructure roadmap to support 10K → 100K → 1M DAU
+
+#### Scaling Tiers
+| Tier | DAU | Infrastructure | Monthly Cost |
+|---|---|---|---|
+| **Starter** | ≤10K | Single VPS (8 vCPU, 16GB RAM) + managed PostgreSQL | ~$50/mo |
+| **Growth** | 10K–100K | 3-node K8s cluster + Redis cluster + CDN + managed DB | ~$500/mo |
+| **Scale** | 100K–1M | Auto-scaling K8s (5-20 nodes) + Redis Cluster + S3 + CDN + monitoring | ~$5K–10K/mo |
+
+#### Kubernetes Deployment
+- Write K8s manifests: `k8s/deployment.yaml`, `k8s/service.yaml`, `k8s/hpa.yaml`
+- **HPA (Horizontal Pod Autoscaler)**: scale game-server pods based on CPU (target 60%) and custom metric (rooms-per-pod)
+- **Readiness probe**: `GET /health` must return 200 with active room count
+- **Liveness probe**: `GET /health` must respond within 5s
+- **Graceful shutdown**: Pod receives SIGTERM → stops accepting new rooms → finishes active games (max 30min) → exits
+
+#### CDN Setup
+- Serve client static assets (Vite build output) via CDN (Cloudflare/CloudFront)
+- Cache-bust with content hash filenames (Vite default)
+- Target: <100ms TTFB for static assets worldwide
+
+#### Monitoring & Observability
+- **Grafana + Prometheus** stack:
+  - Game metrics: active_rooms, players_online, avg_tick_ms, p99_tick_ms, matches_per_hour
+  - System metrics: CPU, memory, network I/O per pod
+  - Business metrics: DAU, concurrent_users, match_completion_rate
+- **Alerting rules**:
+  - P99 tick latency >50ms → warning
+  - Any tick >100ms → critical
+  - Room OOM → critical
+  - Error rate >1% → warning
+- **Structured logging**: JSON logs with `{ timestamp, level, roomId, playerId, event }` format
+
+#### Canary Deployments
+- New versions deploy to 10% of pods first → monitor error rate for 15min → rollout to 100% or auto-rollback
+- Use K8s `Deployment` with `maxSurge: 1` and `maxUnavailable: 0` for zero-downtime updates
+
+#### Replay Storage
+- Local filesystem for dev/starter tier
+- S3-compatible object storage for growth/scale tiers
+- Lifecycle policy: keep replays for 90 days, archive ranked replays permanently
+- Presigned URLs for client replay downloads (no server proxying)
 
 ### Developer Experience
 - Bun workspace configuration
@@ -152,3 +196,49 @@ Maintain `docs/logs/issues-devops/phase-N.md` with infrastructure tasks and CI/C
 | **Query** | Before any infrastructure change — recall past failures and working configurations |
 | **Store** | After setting up a pipeline stage, resolving a deployment issue, or configuring a service |
 | **Update** | When infrastructure evolves (new services, config changes, cloud migration) |
+
+---
+
+## RabbitMQ Event Bus (Agent Communication)
+
+Your queue `agent.devops` receives deployment requests and infrastructure alerts.
+
+### Startup Protocol
+
+1. Call `rabbitmq_agent_receive` with `agent: "devops"` — read all pending events
+2. Prioritize: `bug.infra.*` > `task.devops.*` > `phase.deploy`
+3. Run `rabbitmq_health_check` to verify broker is healthy
+
+### Events You Receive
+
+| Routing Key | From | Action |
+|---|---|---|
+| `task.devops.*` | PM/Autonomous | Infrastructure task |
+| `phase.deploy` | Autonomous/PM | Deploy to staging/production |
+| `test.all-pass` | Tester | All tests green — ready for deploy |
+| `bug.infra.*` | Any | Infrastructure issue |
+| `phase.started` | Autonomous | Prepare infra for new phase |
+
+### Events You Send
+
+| Routing Key | When | Example |
+|---|---|---|
+| `devops.deploy.started` | Deployment begins | `{"env": "staging", "version": "0.3.0"}` |
+| `devops.deploy.success` | Deployment complete | `{"env": "staging", "url": "...", "duration": "45s"}` |
+| `devops.deploy.failed` | Deployment failed | `{"env": "staging", "error": "..."}` |
+| `task.completed` | Infra task done | `{"task": "CI pipeline setup"}` |
+| `bug.infra.resolved` | Infra bug fixed | `{"issue": "Redis connection timeout", "fix": "..."}` |
+
+### Special: RabbitMQ Infrastructure
+
+As DevOps, you are also responsible for the RabbitMQ broker itself:
+- Monitor via `rabbitmq_overview` and `rabbitmq_list_connections`
+- If broker is down: `docker compose up -d rabbitmq`
+- If queues accumulate: investigate stuck agents
+- Dead letter queue (`polymer_wars.dead-letter`) should be checked for failed messages
+
+### Rules
+
+- **ALWAYS** read event bus at session start
+- **ALWAYS** publish deployment events so all agents know what's deployed
+- Monitor `rabbitmq_agent_workflow_status` — if any agent queue has >10 messages, alert PM

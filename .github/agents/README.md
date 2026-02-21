@@ -129,10 +129,77 @@ The Super Agent exists to enforce this. All other agents operate under its gover
 
 ### Communication Between Agents
 
-#### Conversation Protocol (Primary Inter-Agent Communication)
+Agents have **three** communication channels, used in order of urgency:
+
+| Channel | Speed | Use Case | Mechanism |
+|---|---|---|---|
+| **RabbitMQ Event Bus** | Real-time | Task handoffs, status changes, bug alerts | `rabbitmq_agent_send` / `rabbitmq_agent_receive` |
+| **Conversation Logs** | Async | Detailed discussions, design rationale | `docs/conversations/phase-N.md` |
+| **GitHub Issues** | Persistent | Task tracking, long-lived work items | Issue labels + milestones |
+
+#### RabbitMQ Event Bus (Real-Time Agent Communication)
+
+All agents publish and subscribe to events via RabbitMQ using the `rabbitmq/*` MCP tools.
+This enables immediate handoffs without polling conversation logs.
+
+**Architecture:**
+
+```
+                    ┌──────────────────────┐
+                    │  polymer_wars        │  Topic Exchange
+                    │  (topic, durable)    │
+                    └──────────┬───────────┘
+                               │ Routes by routing key pattern
+           ┌───────────┬──────┴───────┬──────────┬────────────┐
+           ▼           ▼              ▼          ▼            ▼
+    agent.super-agent  agent.pm  agent.backend-dev  agent.tester  ...
+    binding: #         binding:  binding:            binding:
+                       task.*    task.backend.*      task.test.*
+                       bug.*     bug.backend.*       backend.ready
+                       phase.*   frontend.api-req    frontend.ready
+```
+
+**Routing Key Conventions:**
+
+| Pattern | Meaning | Example |
+|---|---|---|
+| `task.<domain>.<detail>` | Task assignment | `task.backend.combat-system` |
+| `bug.<domain>.<type>` | Bug report | `bug.frontend.render` |
+| `test.<result>` | Test result | `test.all-pass` |
+| `backend.<event>` | Server event | `backend.api-ready` |
+| `frontend.<event>` | Client event | `frontend.ready` |
+| `asset.<event>` | Asset event | `asset.delivered` |
+| `phase.<event>` | Phase lifecycle | `phase.started` |
+| `spec.<event>` | Specification event | `spec.backend-ready` |
+| `design.<event>` | Design event | `design.approved` |
+| `devops.<event>` | Infrastructure event | `devops.deploy.success` |
+| `gate.<event>` | Phase gate event | `gate.approved` |
+| `escalation.<event>` | Escalation | `escalation.conflict` |
+
+**Agent Queue Bindings:**
+
+| Agent | Queue | Listens To |
+|---|---|---|
+| Super Agent | `agent.super-agent` | `#` (everything) |
+| Autonomous | `agent.autonomous` | `phase.*`, `gate.*`, `escalation.*`, `decision.*` |
+| Project Manager | `agent.project-manager` | `task.completed`, `task.blocked`, `test.report`, `phase.*`, `bug.critical`, `spec.ready`, `design.approved` |
+| Business Analyst | `agent.business-analyst` | `task.spec.*`, `design.change`, `phase.started`, `bug.gameplay` |
+| Game Designer | `agent.game-designer` | `task.design.*`, `test.balance-issue`, `phase.started`, `bug.gameplay` |
+| Backend Dev | `agent.backend-dev` | `task.backend.*`, `spec.backend-ready`, `bug.backend.*`, `test.backend-fail`, `frontend.api-request` |
+| Frontend Dev | `agent.frontend-dev` | `task.frontend.*`, `spec.frontend-ready`, `backend.api-ready`, `backend.protocol-change`, `bug.frontend.*`, `asset.delivered` |
+| Tester | `agent.tester` | `task.test.*`, `backend.ready`, `frontend.ready`, `bug.fixed`, `phase.gate-check` |
+| DevOps | `agent.devops` | `task.devops.*`, `phase.deploy`, `test.all-pass`, `bug.infra.*` |
+| Asset Creator | `agent.asset-creator` | `task.asset.*`, `design.asset-needed`, `frontend.asset-request` |
+
+**Setup:** Run `rabbitmq_setup_agent_infra` once to create all queues, exchanges, and bindings.
+DevOps owns the RabbitMQ broker health. Check `rabbitmq_agent_workflow_status` for queue depths.
+
+**Dead Letters:** Failed messages go to `polymer_wars.dead-letter` exchange → `dead-letter-queue`. DevOps should monitor this.
+
+#### Conversation Protocol (Detailed Inter-Agent Communication)
 
 All agents communicate through **structured conversation logs** in `docs/conversations/`.
-This is the primary mechanism for inter-agent coordination. See `docs/conversations/PROTOCOL.md` for full details.
+This is the primary mechanism for **detailed** inter-agent coordination. See `docs/conversations/PROTOCOL.md` for full details.
 
 **Every agent MUST**:
 1. **Read** `docs/conversations/phase-N.md` before starting any new task
@@ -305,17 +372,19 @@ ProblemSolver       READ/WRITE ✅     BLOCKED ❌
 2. Read your agent definition in .github/agents/[your-role].md
 3. Read docs/conversations/PROTOCOL.md (communication rules)
 4. Read docs/conversations/phase-N.md (check messages addressed to you)
-5. Query your Chroma memory collection for relevant past context
-6. Initialize your activity log in docs/logs/{your-role}/phase-N.md
-7. Check current GitHub Issues for your assignments
-8. Check the current development phase (which milestone is active)
-9. Implement your deliverables for the current phase
-10. Write conversation messages when your work affects other agents
-11. Store learnings, decisions, and progress in your Chroma memory
-12. Update your activity log with progress, decisions, blockers
-13. Create PRs referencing the issue numbers
-14. Wait for Tester validation + PM approval
-15. Move to next task
+5. Check RabbitMQ event bus — rabbitmq_agent_receive(agent: "your-role") for pending events
+6. Query your Chroma memory collection for relevant past context
+7. Initialize your activity log in docs/logs/{your-role}/phase-N.md
+8. Check current GitHub Issues for your assignments
+9. Check the current development phase (which milestone is active)
+10. Implement your deliverables for the current phase
+11. Publish events via rabbitmq_agent_send when your work affects other agents
+12. Write conversation messages for detailed discussions
+13. Store learnings, decisions, and progress in your Chroma memory
+14. Update your activity log with progress, decisions, blockers
+15. Create PRs referencing the issue numbers
+16. Wait for Tester validation + PM approval
+17. Move to next task
 ```
 
 ## Rules for All Agents
@@ -336,3 +405,6 @@ ProblemSolver       READ/WRITE ✅     BLOCKED ❌
 14. **QUERY your Chroma memory** (`agent_memory_{your_role}`) before starting any new task
 15. **STORE learnings** in your Chroma memory after completing tasks, making decisions, or discovering patterns
 16. **NEVER access another agent's Chroma memory collection** — memory is PRIVATE, conversations are PUBLIC
+17. **CHECK RabbitMQ event bus** (`rabbitmq_agent_receive`) at session start — process pending events before new work
+18. **PUBLISH events** (`rabbitmq_agent_send`) when your work completes or affects other agents — don't rely on conversation logs alone for handoffs
+19. **Use correct routing keys** — follow the `domain.event` convention (e.g., `backend.ready`, `test.all-pass`, `bug.frontend.render`)
