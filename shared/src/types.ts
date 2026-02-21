@@ -52,6 +52,74 @@ export enum SuperWeaponType {
   RESOURCE_FREEZE = "resource_freeze",
 }
 
+// ── Day/Night Cycle ──
+
+export enum DayPhase {
+  DAWN = "dawn",
+  DAY = "day",
+  DUSK = "dusk",
+  NIGHT = "night",
+}
+
+// ── Unit Veterancy ──
+
+export enum VeterancyRank {
+  ROOKIE = 0,
+  VETERAN = 1, // 1 star
+  ELITE = 2, // 2 stars
+  LEGENDARY = 3, // 3 stars + glow
+}
+
+// ── Map Scars ──
+
+export enum ScarType {
+  RUBBLE_PILE = "rubble_pile",
+  BLAST_CRATER = "blast_crater",
+  WRECKAGE_FIELD = "wreckage_field",
+  CORROSION_STAIN = "corrosion_stain",
+}
+
+export interface MapScar {
+  id: number;
+  type: ScarType;
+  x: number;
+  y: number;
+  radius: number;
+  createdAtTick: number;
+  opacity: number; // 0.75–1.0, fades over time
+}
+
+// ── Tactical Pings ──
+
+export enum PingType {
+  ALERT = "alert",
+  ATTACK = "attack",
+  DEFEND = "defend",
+  HELP = "help",
+  ON_MY_WAY = "on_my_way",
+}
+
+export interface TacticalPing {
+  id: number;
+  type: PingType;
+  playerId: number;
+  x: number;
+  y: number;
+  expiresAtTick: number;
+}
+
+// ── Kill Feed ──
+
+export interface KillFeedEntry {
+  killerId: number;
+  killerName: string;
+  victimId: number;
+  victimName: string;
+  victimUnitType: string;
+  weaponIcon?: string; // super weapon icon if applicable
+  tick: number;
+}
+
 // ── Data Types ──
 
 export interface Position {
@@ -74,6 +142,8 @@ export interface UnitData {
   maxHp: number;
   targetX?: number;
   targetY?: number;
+  kills?: number; // kill count for veterancy
+  veterancy?: VeterancyRank; // current veterancy rank
 }
 
 export interface BuildingData {
@@ -142,6 +212,10 @@ export interface GameStateSnapshot {
   gameMode: GameMode;
   teams?: TeamAssignment[];
   kothState?: KothState;
+  dayPhase?: DayPhase;
+  dayNightProgress?: number; // 0-1 within current phase
+  scars?: MapScar[];
+  pings?: TacticalPing[];
 }
 
 // ── Team & Game Mode ──

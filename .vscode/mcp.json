@@ -1,19 +1,29 @@
 {
     "servers": {
         "playwright": {
-            "command": "npx",
+            "command": "docker",
             "args": [
-                "@playwright/mcp@latest",
-                "--browser",
-                "chrome",
-                "--viewport-size",
-                "1280x720",
-                "--output-dir",
-                ".playwright-mcp",
-                "--output-mode",
-                "file",
-                "--ignore-https-errors"
+                "run",
+                "-i",
+                "--rm",
+                "--network",
+                "polymer_devcontainer_default",
+                "mcp/playwright"
             ]
+        },
+        "chroma": {
+            "command": "docker",
+            "args": [
+                "run",
+                "-i",
+                "--rm",
+                "-e",
+                "CHROMA_API_KEY",
+                "mcp/chroma",
+            ],
+            "env": {
+                "CHROMA_API_KEY": "your-api-key"
+            }
         }
     }
 }

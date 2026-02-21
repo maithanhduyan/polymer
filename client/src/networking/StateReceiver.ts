@@ -5,20 +5,25 @@
 import {
   ServerMessageType,
   type AllianceData,
+  type DayPhase,
   type GameEvent,
   type GameStateSnapshot,
+  type KillFeedEntry,
   type KothState,
   type LeaderboardEntry,
+  type MapScar,
   type MatchRecord,
   type PlayerAccount,
   type PlayerProfile,
   type ServerMessage,
   type StateChange,
   type SuperWeaponType,
+  type TacticalPing,
   type TeamAssignment,
   type UnitData,
   type BuildingData,
   type PlayerData,
+  VeterancyRank,
 } from "@polymer/shared";
 import type { Socket } from "./Socket.js";
 
@@ -60,6 +65,21 @@ export class StateReceiver {
   onTeamAssignment?: (teams: TeamAssignment[]) => void;
   onPlayerReconnected?: (playerId: number) => void;
   onChat?: (playerId: number, playerName: string, message: string) => void;
+
+  // Creative feature callbacks
+  onTacticalPing?: (ping: TacticalPing) => void;
+  onVeterancyUpdate?: (unitId: number, rank: VeterancyRank, kills: number) => void;
+  onDayNightUpdate?: (phase: DayPhase, progress: number) => void;
+  onMapScarCreated?: (scar: MapScar) => void;
+  onKillFeed?: (entry: KillFeedEntry) => void;
+  onCombatNumber?: (targetId: number, x: number, y: number, damage: number, isCrit: boolean) => void;
+
+  // Creative feature state
+  dayPhase: DayPhase | null = null;
+  dayNightProgress = 0;
+  scars: MapScar[] = [];
+  activePings: TacticalPing[] = [];
+  killFeed: KillFeedEntry[] = [];
 
   // Auth callbacks
   onAuthSuccess?: (token: string, account: PlayerAccount) => void;
@@ -196,6 +216,44 @@ export class StateReceiver {
 
       case ServerMessageType.CHAT:
         this.onChat?.(msg.playerId, msg.playerName, msg.message);
+        break;
+
+      // ── Creative Features ──
+      case ServerMessageType.TACTICAL_PING:
+        this.activePings.push(msg.ping);
+        this.onTacticalPing?.(msg.ping);
+        break;
+
+      case ServerMessageType.VETERANCY_UPDATE: {
+        const unit = this.units.get(msg.unitId);
+        if (unit) {
+          unit.veterancy = msg.rank;
+          unit.kills = msg.kills;
+        }
+        this.onVeterancyUpdate?.(msg.unitId, msg.rank, msg.kills);
+        break;
+      }
+
+      case ServerMessageType.DAY_NIGHT_UPDATE:
+        this.dayPhase = msg.phase as DayPhase;
+        this.dayNightProgress = msg.progress;
+        this.onDayNightUpdate?.(msg.phase as DayPhase, msg.progress);
+        break;
+
+      case ServerMessageType.MAP_SCAR_CREATED:
+        this.scars.push(msg.scar);
+        this.onMapScarCreated?.(msg.scar);
+        break;
+
+      case ServerMessageType.KILL_FEED:
+        this.killFeed.push(msg.entry);
+        // Keep feed trimmed to max display size
+        if (this.killFeed.length > 10) this.killFeed.shift();
+        this.onKillFeed?.(msg.entry);
+        break;
+
+      case ServerMessageType.COMBAT_NUMBER:
+        this.onCombatNumber?.(msg.targetId, msg.x, msg.y, msg.damage, msg.isCrit);
         break;
 
       case ServerMessageType.ERROR:

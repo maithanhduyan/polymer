@@ -46,11 +46,7 @@ export function tickCollectionSystem(
           );
           if (dist <= DELIVER_RANGE) {
             // Deliver resources
-            const player = players.get(unit.ownerId);
-            if (player && !player.isEliminated) {
-              player.resources.softPlastic += carry;
-              unit.carryAmount = 0;
-            }
+            deliverAndReturnToGather(unit, players, gameMap, tileX, tileY);
           } else {
             // Walk to processor
             const path = gameMap.pathfinder.findPath(
@@ -73,16 +69,7 @@ export function tickCollectionSystem(
             (unit.x - processor.x) ** 2 + (unit.y - processor.y) ** 2,
           );
           if (dist <= DELIVER_RANGE) {
-            const player = players.get(unit.ownerId);
-            if (player && !player.isEliminated) {
-              player.resources.softPlastic += carry;
-              unit.carryAmount = 0;
-            }
-            // Clear path to stop
-            unit.path = undefined;
-            unit.pathIndex = undefined;
-            unit.targetX = undefined;
-            unit.targetY = undefined;
+            deliverAndReturnToGather(unit, players, gameMap, tileX, tileY);
           }
         }
       }
@@ -94,9 +81,14 @@ export function tickCollectionSystem(
           tileY >= 0 && tileY < gameMap.height &&
           gameMap.terrain[tileY][tileX] === TerrainType.GARBAGE_DUMP
         ) {
+          // Remember this garbage tile so we can auto-return after delivery
+          unit.gatherFrom = { x: tileX, y: tileY };
           unit.carryAmount = Math.min(carry + GATHER_RATE, CARRY_CAPACITY);
         }
-        // If not on garbage tile and carrying nothing, do nothing (player must command)
+        // If idle with no carry but remembers a garbage tile, auto-return there
+        else if (carry === 0 && unit.gatherFrom) {
+          returnToGatherSite(unit, gameMap, tileX, tileY);
+        }
         // If not on garbage tile but carrying some, auto-deliver
         else if (carry > 0) {
           const processor = findNearestProcessor(state, unit);
@@ -105,11 +97,7 @@ export function tickCollectionSystem(
               (unit.x - processor.x) ** 2 + (unit.y - processor.y) ** 2,
             );
             if (dist <= DELIVER_RANGE) {
-              const player = players.get(unit.ownerId);
-              if (player && !player.isEliminated) {
-                player.resources.softPlastic += carry;
-                unit.carryAmount = 0;
-              }
+              deliverAndReturnToGather(unit, players, gameMap, tileX, tileY);
             } else {
               const path = gameMap.pathfinder.findPath(
                 { x: tileX, y: tileY },
@@ -126,6 +114,62 @@ export function tickCollectionSystem(
         }
       }
     }
+  }
+}
+
+/** Deliver carried resources and auto-path back to remembered gather site */
+function deliverAndReturnToGather(
+  unit: ServerUnit,
+  players: Map<number, Player>,
+  gameMap: GameMap,
+  tileX: number,
+  tileY: number,
+): void {
+  const player = players.get(unit.ownerId);
+  if (player && !player.isEliminated) {
+    player.resources.softPlastic += unit.carryAmount ?? 0;
+    unit.carryAmount = 0;
+  }
+  // Clear current path
+  unit.path = undefined;
+  unit.pathIndex = undefined;
+  unit.targetX = undefined;
+  unit.targetY = undefined;
+  // Auto-return to remembered garbage tile
+  returnToGatherSite(unit, gameMap, tileX, tileY);
+}
+
+/** Path back to the remembered garbage dump tile */
+function returnToGatherSite(
+  unit: ServerUnit,
+  gameMap: GameMap,
+  tileX: number,
+  tileY: number,
+): void {
+  if (!unit.gatherFrom) return;
+  const gx = unit.gatherFrom.x;
+  const gy = unit.gatherFrom.y;
+  // Verify the tile is still a garbage dump
+  if (
+    gx < 0 || gx >= gameMap.width ||
+    gy < 0 || gy >= gameMap.height ||
+    gameMap.terrain[gy][gx] !== TerrainType.GARBAGE_DUMP
+  ) {
+    // Tile changed (e.g. event destroyed it) — forget it
+    unit.gatherFrom = undefined;
+    return;
+  }
+  // Already on the gather tile
+  if (tileX === gx && tileY === gy) return;
+  const path = gameMap.pathfinder.findPath(
+    { x: tileX, y: tileY },
+    { x: gx, y: gy },
+  );
+  if (path && path.length > 1) {
+    unit.path = path;
+    unit.pathIndex = 1;
+    unit.targetX = gx;
+    unit.targetY = gy;
   }
 }
 

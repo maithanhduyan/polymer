@@ -5,12 +5,18 @@
 import type {
   BuildingData,
   BuildingType,
+  DayPhase,
   GameEvent,
   GameMode,
   GameStateSnapshot,
+  KillFeedEntry,
+  MapScar,
+  PingType,
   SuperWeaponType,
+  TacticalPing,
   UnitData,
   AllianceData,
+  VeterancyRank,
 } from "./types.js";
 
 // ── Client → Server Messages ──
@@ -38,6 +44,7 @@ export enum ClientMessageType {
   SPECTATE = "spectate",
   RECONNECT = "reconnect",
   CHAT = "chat",
+  PING = "ping",
 
   // Auth
   LOGIN = "login",
@@ -78,6 +85,7 @@ export type ClientMessage =
   | { type: ClientMessageType.SPECTATE; roomId: string; playerName: string }
   | { type: ClientMessageType.RECONNECT; roomId: string; token: string }
   | { type: ClientMessageType.CHAT; message: string }
+  | { type: ClientMessageType.PING; pingType: PingType; x: number; y: number }
   // Auth
   | { type: ClientMessageType.LOGIN; username: string; password: string }
   | { type: ClientMessageType.REGISTER; username: string; password: string; displayName: string }
@@ -120,6 +128,14 @@ export enum ServerMessageType {
   PLAYER_RECONNECTED = "player_reconnected",
   RECONNECT_TOKEN = "reconnect_token",
   CHAT = "chat",
+
+  // New creative features
+  TACTICAL_PING = "tactical_ping",
+  VETERANCY_UPDATE = "veterancy_update",
+  DAY_NIGHT_UPDATE = "day_night_update",
+  MAP_SCAR_CREATED = "map_scar_created",
+  KILL_FEED = "kill_feed",
+  COMBAT_NUMBER = "combat_number",
 
   // Auth
   AUTH_SUCCESS = "auth_success",
@@ -173,6 +189,13 @@ export type ServerMessage =
   | { type: ServerMessageType.PLAYER_RECONNECTED; playerId: number; playerName: string }
   | { type: ServerMessageType.RECONNECT_TOKEN; token: string }
   | { type: ServerMessageType.CHAT; playerId: number; playerName: string; message: string }
+  // Creative features
+  | { type: ServerMessageType.TACTICAL_PING; ping: TacticalPing }
+  | { type: ServerMessageType.VETERANCY_UPDATE; unitId: number; rank: VeterancyRank; kills: number }
+  | { type: ServerMessageType.DAY_NIGHT_UPDATE; phase: DayPhase; progress: number; tick: number }
+  | { type: ServerMessageType.MAP_SCAR_CREATED; scar: MapScar }
+  | { type: ServerMessageType.KILL_FEED; entry: KillFeedEntry }
+  | { type: ServerMessageType.COMBAT_NUMBER; targetId: number; x: number; y: number; damage: number; isCrit: boolean }
   // Auth
   | { type: ServerMessageType.AUTH_SUCCESS; token: string; account: import("./types.js").PlayerAccount }
   | { type: ServerMessageType.AUTH_ERROR; message: string }

@@ -2,7 +2,7 @@
 name: BackendDev
 description: Bun WebSocket server — game loop, systems, state management, networking
 argument-hint: Implement a server feature, fix game logic, or optimize systems
-tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions']
+tools: [vscode/askQuestions, execute/testFailure, execute/getTerminalOutput, execute/runInTerminal, read, agent, edit, search, 'chroma/*']
 agents: ['FrontendDev', 'Tester']
 handoffs:
   - label: Notify Frontend
@@ -186,3 +186,49 @@ Maintain `docs/logs/backend-dev/phase-N.md` with progress, decisions, and blocke
 10. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
 11. **ALWAYS** write to `docs/conversations/phase-N.md` when: adding/changing shared types, completing features that @FrontendDev or @Tester depend on, or fixing bugs reported by other agents
 12. **Tag `@FrontendDev`** in conversation messages when adding new `ServerMessageType` or `ClientMessageType`
+13. **ALWAYS** query your memory before starting a new task — recall past architecture decisions and known pitfalls
+14. **NEVER** access another agent's Chroma collection — your memory is private
+
+## Agent Memory (Chroma)
+
+> **ISOLATION RULE**: You may ONLY access your own Chroma collection `agent_memory_backend_dev`.
+> NEVER read, write, or query any other agent's memory collection.
+
+| Property | Value |
+|---|---|
+| **Collection Name** | `agent_memory_backend_dev` |
+| **Scope** | Private to BackendDev only |
+| **Forbidden Collections** | `agent_memory_*` (all other agents) |
+
+### What to Store
+
+| Type | Content | Example |
+|---|---|---|
+| `decision` | Server architecture choices, system design rationale, tick loop ordering | "CombatSystem runs before MovementSystem — damage applies at old positions" |
+| `lesson` | Performance pitfalls, WebSocket edge cases, anti-cheat bypasses found | "Map.forEach is 3x slower than for-of on Map.entries() in hot tick path" |
+| `context` | System dependencies, message handler mapping, Room.ts integration notes | "SuperWeaponSystem depends on ECS query for buildings with tier >= 3" |
+| `progress` | Implemented systems, pending features, known tech debt | "Phase 2: CombatSystem, TrainingSystem done. Pathfinder needs optimization." |
+| `pattern` | Reusable code patterns, validated approaches | "System pattern: export function tickXSystem(state, dt) → events[]" |
+
+### Document Metadata Format
+
+```json
+{
+  "content": "Description of what was learned/decided",
+  "metadata": {
+    "agent": "BackendDev",
+    "phase": "1-5",
+    "type": "decision|lesson|context|progress|pattern",
+    "date": "YYYY-MM-DD",
+    "tags": ["system", "performance", "networking", "anti-cheat", "game-loop"]
+  }
+}
+```
+
+### When to Use Memory
+
+| Action | When |
+|---|---|
+| **Query** | Before implementing a new system — recall architecture patterns and past decisions |
+| **Store** | After completing a system, fixing a performance issue, or discovering a WebSocket edge case |
+| **Update** | When refactoring a system or changing tick loop ordering |

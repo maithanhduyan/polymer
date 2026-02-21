@@ -25,7 +25,7 @@
       "approve": true,
       "matchCommandLine": true
     },
-    "docker build": true,
+    "docker": true,
     "npx": true,
     "npx tsc": true,
     "continue": true,
@@ -46,5 +46,12 @@
     "yarn remove": true,
     "yarn upgrade": true,
     "yarn run": true,
+    "C:/Users/tiach/Downloads/polymer/.venv/Scripts/python.exe": true,
+    "C:\\Users\\tiach\\Downloads\\polymer\\.venv\\Scripts\\chroma-mcp-server.exe": true,
+    "docker exec": true,
+    "/^which chroma-mcp-server 2>/dev/null; ls -la /workspaces/polymer/\\.venv/bin/chroma-mcp-server 2>/dev/null; ls -la /workspaces/polymer/\\.venv 2>/dev/null; which python3; python3 --version$/": {
+      "approve": true,
+      "matchCommandLine": true
+    }
   },
 }

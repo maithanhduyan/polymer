@@ -188,6 +188,103 @@ Workers collect raw garbage → deliver to **Resource Processor** → converts t
 | **Polymer EMP** | 400 | Disable enemy buildings in radius for 15s | 90s |
 | **Resource Freeze** | 300 | Stop enemy resource production for 20s | 60s |
 
+### 8.4 Day/Night Cycle
+
+The map shifts between **Day** and **Night** on a 4-minute cycle (2 min day, 2 min night), creating dramatic atmosphere changes and strategic depth.
+
+| Phase | Duration | Visual Effect | Gameplay Effect |
+|---|---|---|---|
+| **Dawn** | 15s transition | Warm orange tint fades in, long shadows | — |
+| **Day** | 105s | Full brightness, clear visibility | Normal gameplay |
+| **Dusk** | 15s transition | Purple/red sunset tint | — |
+| **Night** | 105s | Dark blue overlay, glowing toxic pools, unit headlights | -20% vision range, Bunker Turrets +30% damage, Toxic pools glow neon green |
+
+### 8.5 Ambient World Effects
+
+The post-apocalyptic wasteland is alive with persistent environmental particles:
+
+| Effect | Description | Location |
+|---|---|---|
+| **Floating Plastic Debris** | Small colorful plastic pieces drift in the wind | Everywhere, density increases near garbage dumps |
+| **Toxic Fumes** | Green/yellow vapor rising | Above toxic pools |
+| **Smoldering Fires** | Flickering orange embers | Near destroyed buildings (map scars) |
+| **Dust Devils** | Small swirling dust particles | Wasteland tiles, random movement |
+| **Wind Direction** | All ambient particles drift in a global wind direction that slowly rotates | Global |
+
+### 8.6 Map Scars & Battle Damage
+
+Combat permanently marks the map, telling the story of the battle:
+
+| Trigger | Scar Type | Visual |
+|---|---|---|
+| **Building destroyed** | Rubble pile | Dark debris, smoldering embers |
+| **Super weapon impact** | Blast crater | Charred ground circle with glow edges |
+| **Large battle (5+ deaths)** | Wreckage field | Scattered unit debris, plastic shards |
+| **Acid rain aftermath** | Corrosion stain | Greenish discoloration on terrain |
+
+Scars fade slowly over 120 seconds but never fully disappear (75% opacity minimum).
+
+### 8.7 Unit Veterancy
+
+Units that survive combat earn experience and become visually and mechanically stronger:
+
+| Rank | XP Required | Visual | Stat Bonus |
+|---|---|---|---|
+| **Rookie** | 0 | No decoration | Base stats |
+| **Veteran** (⭐) | 3 kills | 1 bronze star above unit | +10% HP, +5% DPS |
+| **Elite** (⭐⭐) | 7 kills | 2 silver stars above unit | +20% HP, +10% DPS, +10% speed |
+| **Legendary** (⭐⭐⭐) | 15 kills | 3 gold stars + glow aura | +30% HP, +20% DPS, +15% speed |
+
+- Veterancy persists until unit death
+- Legendary units have a visible golden particle aura
+- Kill count resets on death (new unit starts as Rookie)
+
+### 8.8 Tactical Ping System
+
+Players can place temporary pings on the map to coordinate with allies:
+
+| Ping Type | Visual | Duration | Hotkey |
+|---|---|---|---|
+| **Alert** | Red pulsing circle + "!" icon | 5 seconds | Alt+Click |
+| **Attack Here** | Red crosshair with pulse | 5 seconds | Alt+A+Click |
+| **Defend Here** | Blue shield with pulse | 5 seconds | Alt+D+Click |
+| **Help Me** | Yellow SOS with ping | 8 seconds | Alt+H |
+| **On My Way** | Green arrow pointing to location | 5 seconds | Alt+G+Click |
+
+- Pings visible to allies only (or all players if no alliance)
+- Maximum 3 pings per player active at once
+- Pings appear on minimap with matching colors
+- Sound ping notification for allied players
+
+### 8.9 Floating Combat Numbers & Kill Feed
+
+**Floating Combat Numbers**: When damage is dealt, numbers float upward from the target:
+- White numbers for normal damage
+- Red numbers for critical/large hits (>50 damage)
+- Green numbers for healing/repair
+- Numbers scale with damage magnitude (bigger damage = bigger text)
+- Smooth float-up with fade-out animation (ease-out, 1.2 seconds)
+
+**Kill Feed**: A scrolling log in the top-right showing recent kills:
+- "[Player A] 🔫 [Player B]'s Grunt" format
+- Color-coded by player colors
+- Shows last 5 kills, fades after 8 seconds
+- Super weapon kills get special formatting with weapon icon
+
+### 8.10 Camera Cinematic Events
+
+Dramatic moments trigger a brief cinematic camera effect:
+
+| Trigger | Camera Effect | Duration |
+|---|---|---|
+| **Super weapon fired** | Quick zoom toward impact point + screen flash | 1.5s |
+| **HQ destroyed** | Slow-mo zoom on explosion + screen shake | 2s |
+| **Game starts** | Sweeping pan from center to player's HQ | 3s |
+| **Garbage Ship arrives** | Brief pan to center of map | 2s |
+| **Player eliminated** | Flash + brief overlay text "[Player] eliminated!" | 1.5s |
+
+Camera cinematics can be disabled in settings. They do NOT interrupt player input (camera auto-returns after cinematic).
+
 ---
 
 ## 9. Game Modes
@@ -408,6 +505,9 @@ polymer/
 - [ ] Super weapons (Tier 3)
 - [ ] Underground tunnel network for bunker turrets
 - [ ] Resource Processor capture mechanic
+- [ ] Day/Night cycle with dynamic lighting (§8.4)
+- [ ] Unit veterancy system (§8.7)
+- [ ] Map scars & battle damage (§8.6)
 
 ### Phase 4 — Polish & Modes
 
@@ -417,6 +517,10 @@ polymer/
 - [ ] Reconnect system
 - [ ] Sound effects + music
 - [ ] Visual effects (explosions, fire, acid)
+- [ ] Ambient world effects — floating debris, toxic fumes, dust devils (§8.5)
+- [ ] Tactical ping system (§8.8)
+- [ ] Floating combat numbers & kill feed (§8.9)
+- [ ] Camera cinematic events (§8.10)
 - [ ] Balance tuning
 - [ ] Performance optimization (spatial hash, object pooling)
 
@@ -480,6 +584,38 @@ export const BALANCE = {
   EMP_COOLDOWN: 90,
   RESOURCE_FREEZE_COST: 300,
   RESOURCE_FREEZE_COOLDOWN: 60,
+
+  // Day/Night Cycle
+  DAY_NIGHT_CYCLE_TICKS: 4800,         // 4 min total (at 20 tps)
+  DAY_DURATION_TICKS: 2100,            // 105s day
+  NIGHT_DURATION_TICKS: 2100,          // 105s night
+  DAWN_DUSK_TRANSITION_TICKS: 300,     // 15s transitions
+  NIGHT_VISION_REDUCTION: 0.2,         // -20% vision range
+  NIGHT_BUNKER_DAMAGE_BONUS: 0.3,      // +30% bunker damage at night
+
+  // Unit Veterancy
+  VETERAN_KILL_THRESHOLD: 3,
+  ELITE_KILL_THRESHOLD: 7,
+  LEGENDARY_KILL_THRESHOLD: 15,
+  VETERAN_HP_BONUS: 0.1,              // +10%
+  VETERAN_DPS_BONUS: 0.05,            // +5%
+  ELITE_HP_BONUS: 0.2,                // +20%
+  ELITE_DPS_BONUS: 0.1,               // +10%
+  ELITE_SPEED_BONUS: 0.1,             // +10%
+  LEGENDARY_HP_BONUS: 0.3,            // +30%
+  LEGENDARY_DPS_BONUS: 0.2,           // +20%
+  LEGENDARY_SPEED_BONUS: 0.15,        // +15%
+
+  // Map Scars
+  SCAR_FADE_DURATION: 120,            // seconds before scars start fading
+  SCAR_MIN_OPACITY: 0.75,             // scars never fully disappear
+  BATTLE_SCAR_KILL_THRESHOLD: 5,      // kills in area to trigger wreckage field
+
+  // Tactical Pings
+  PING_DURATION: 5,                    // seconds
+  PING_HELP_DURATION: 8,              // seconds (longer for SOS)
+  PING_MAX_ACTIVE: 3,                 // per player
+  PING_COOLDOWN: 2,                   // seconds between pings
 } as const;
 ```
 

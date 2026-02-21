@@ -19,6 +19,8 @@ export interface ServerUnit extends UnitData {
   pathIndex?: number;
   attackTargetId?: number;
   carryAmount?: number; // for scavengers
+  /** Remembered garbage tile position — scavenger auto-returns here after delivery */
+  gatherFrom?: { x: number; y: number };
 }
 
 export interface ServerBuilding extends BuildingData {

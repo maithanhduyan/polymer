@@ -1,3 +1,6 @@
 node_modules/
 dist/
 .playwright-mcp
+.chroma-mcp-logs
+.venv/
+logs/

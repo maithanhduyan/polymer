@@ -185,6 +185,7 @@ export class GameScene extends Phaser.Scene {
     this.receiver.onSuperWeaponFired = (weaponType, _playerId, x, y) => {
       const ts = GAME_CONFIG.TILE_SIZE;
       this.vfx.superWeaponImpact(x * ts, y * ts, weaponType);
+      this.vfx.cinematicZoom(x * ts, y * ts, 3000);
       sfx.bigExplosion();
     };
     this.receiver.onEventTriggered = (event) => {
@@ -203,6 +204,28 @@ export class GameScene extends Phaser.Scene {
       const won = winnerId === this.receiver.playerId;
       if (won) sfx.victory(); else sfx.defeat();
       this.scene.launch("HUDScene", { gameOver: true, won });
+    };
+
+    // ── Creative Feature Callbacks ──
+    this.receiver.onCombatNumber = (_targetId, x, y, damage, isCrit) => {
+      this.vfx.floatingNumber(x * GAME_CONFIG.TILE_SIZE, y * GAME_CONFIG.TILE_SIZE, damage, isCrit);
+    };
+    this.receiver.onVeterancyUpdate = (unitId, rank, _kills) => {
+      const visual = this.unitVisuals.get(unitId);
+      if (visual) {
+        this.vfx.veterancyRankUp(visual.container.x, visual.container.y, rank);
+        sfx.levelUp();
+      }
+    };
+    this.receiver.onDayNightUpdate = (phase, progress) => {
+      this.vfx.renderDayNight(phase, progress);
+    };
+    this.receiver.onMapScarCreated = (_scar) => {
+      // Scars rendered in update() loop via vfx.renderScars()
+    };
+    this.receiver.onTacticalPing = (_ping) => {
+      // Pings rendered in update() loop via vfx.renderPings()
+      sfx.ping();
     };
 
     // Launch HUD
@@ -292,6 +315,23 @@ export class GameScene extends Phaser.Scene {
 
     // Update VFX particles
     this.vfx.update();
+
+    // Ambient floating debris (atmosphere)
+    const cam2 = this.cameras.main;
+    this.vfx.ambientDebris(cam2.scrollX, cam2.scrollY, cam2.width, cam2.height);
+
+    // Render map scars
+    this.vfx.renderScars(this.receiver.scars, ts);
+
+    // Render tactical pings (approximate current tick from last known state)
+    // We use a rough estimate since client doesn't precisely track server tick
+    const approxTick = Math.floor(Date.now() / 50); // pseudo-tick for visual purposes
+    this.vfx.renderPings(this.receiver.activePings, ts, approxTick);
+
+    // Day/night — continuously render based on last known state
+    if (this.receiver.dayPhase) {
+      this.vfx.renderDayNight(this.receiver.dayPhase, this.receiver.dayNightProgress);
+    }
   }
 
   // ── Build placement ──

@@ -13,6 +13,7 @@ import {
   type ServerMessage,
   type TeamAssignment,
   type KothState,
+  type PingType,
 } from "@polymer/shared";
 import type { ServerWebSocket } from "bun";
 import { GameLoop } from "../game/GameLoop.js";
@@ -31,6 +32,10 @@ import { DiplomacySystem } from "../systems/DiplomacySystem.js";
 import { EventSystem } from "../systems/EventSystem.js";
 import { PollutionSystem } from "../systems/PollutionSystem.js";
 import { SuperWeaponSystem } from "../systems/SuperWeaponSystem.js";
+import { createDayNightState, tickDayNightSystem, type DayNightState } from "../systems/DayNightSystem.js";
+import { tickVeterancyRegen } from "../systems/VeterancySystem.js";
+import { createPingSystemState, tryCreatePing, tickPingSystem, type PingSystemState } from "../systems/PingSystem.js";
+import { createScarSystemState, createBuildingRubble, createWreckage, tickScarSystem, type ScarSystemState } from "../systems/MapScarSystem.js";
 import type { SocketData } from "../networking/MessageHandler.js";
 import { distance } from "@polymer/shared";
 import { SpatialHash } from "../utils/SpatialHash.js";
@@ -54,6 +59,9 @@ export class Room {
   private eventSystem: EventSystem | null = null;
   private pollutionSystem: PollutionSystem | null = null;
   private superWeaponSystem: SuperWeaponSystem | null = null;
+  private dayNightState: DayNightState | null = null;
+  private pingState: PingSystemState | null = null;
+  private scarState: ScarSystemState | null = null;
   private _isStarted = false;
   private teams: TeamAssignment[] = [];
   private kothState: KothState | null = null;
@@ -201,6 +209,9 @@ export class Room {
     this.eventSystem = new EventSystem(0);
     this.pollutionSystem = new PollutionSystem();
     this.superWeaponSystem = new SuperWeaponSystem();
+    this.dayNightState = createDayNightState();
+    this.pingState = createPingSystemState();
+    this.scarState = createScarSystemState();
 
     // Assign teams based on game mode
     this.assignTeams();
@@ -354,6 +365,25 @@ export class Room {
         });
         break;
 
+      case ClientMessageType.PING:
+        if (this.gameState && this.pingState) {
+          const ping = tryCreatePing(
+            this.pingState,
+            playerId,
+            msg.pingType as PingType,
+            msg.x,
+            msg.y,
+            this.gameState.tick,
+          );
+          if (ping) {
+            this.broadcastAll({
+              type: ServerMessageType.TACTICAL_PING,
+              ping,
+            });
+          }
+        }
+        break;
+
       case ClientMessageType.MOVE:
         if (this.gameState && this.gameMap) {
           for (const unitId of msg.unitIds) {
@@ -369,6 +399,8 @@ export class Room {
                 unit.targetX = msg.targetX;
                 unit.targetY = msg.targetY;
                 unit.attackTargetId = undefined;
+                // Clear scavenger gather memory — manual move overrides auto-gather
+                unit.gatherFrom = undefined;
               }
             }
           }
@@ -649,15 +681,69 @@ export class Room {
     for (const unit of state.units.values()) {
       unitHash.insert(unit);
     }
-    const combatEvents = tickCombatSystem(state, alliedPairs, unitHash);
-    for (const evt of combatEvents) {
+    const combatResult = tickCombatSystem(state, alliedPairs, unitHash);
+    for (const evt of combatResult.events) {
       if (evt.type === "unit_died") {
         this.broadcastAll({ type: ServerMessageType.UNIT_DIED, unitId: evt.id });
+        // Create wreckage scar at death location
+        if (this.scarState && evt.x !== undefined && evt.y !== undefined) {
+          // Small battle wreckage — only for every 3rd death to avoid spam
+          if (state.tick % 3 === 0) {
+            const scar = createWreckage(this.scarState, evt.x, evt.y, state.tick);
+            this.broadcastAll({ type: ServerMessageType.MAP_SCAR_CREATED, scar });
+          }
+        }
+        // Kill feed entry
+        if (evt.attackerId !== undefined) {
+          const attacker = state.units.get(evt.attackerId);
+          const attackerPlayer = attacker ? this.players.get(attacker.ownerId) : undefined;
+          this.broadcastAll({
+            type: ServerMessageType.KILL_FEED,
+            entry: {
+              killerId: evt.attackerId,
+              killerName: attackerPlayer?.name ?? "Unknown",
+              victimId: evt.id,
+              victimName: "Unit",
+              victimUnitType: "unit",
+              tick: state.tick,
+            },
+          });
+        }
       } else if (evt.type === "building_destroyed") {
         this.broadcastAll({ type: ServerMessageType.BUILDING_DESTROYED, buildingId: evt.id });
+        // Create rubble scar
+        if (this.scarState && evt.x !== undefined && evt.y !== undefined) {
+          const scar = createBuildingRubble(this.scarState, evt.x, evt.y, state.tick);
+          this.broadcastAll({ type: ServerMessageType.MAP_SCAR_CREATED, scar });
+        }
         this.checkWinCondition();
+      } else if (evt.type === "damage_dealt") {
+        // Send floating combat number to nearby players
+        if (evt.damage !== undefined && evt.x !== undefined && evt.y !== undefined) {
+          this.broadcastAll({
+            type: ServerMessageType.COMBAT_NUMBER,
+            targetId: evt.id,
+            x: evt.x,
+            y: evt.y,
+            damage: Math.round(evt.damage * 10) / 10,
+            isCrit: false,
+          });
+        }
       }
     }
+
+    // Veterancy promotions
+    for (const promo of combatResult.veterancyPromotions) {
+      this.broadcastAll({
+        type: ServerMessageType.VETERANCY_UPDATE,
+        unitId: promo.unitId,
+        rank: promo.newRank,
+        kills: promo.kills,
+      });
+    }
+
+    // Veterancy HP regen
+    tickVeterancyRegen(state.units.values());
 
     // 3. Building construction
     const completedIds = tickBuildingSystem(state);
@@ -851,6 +937,30 @@ export class Room {
 
     // 14. Reconnect timeout — eliminate disconnected players after RECONNECT_WINDOW
     this.tickReconnectTimeout(state, players);
+
+    // 15. Day/Night cycle
+    if (this.dayNightState) {
+      const phaseChanged = tickDayNightSystem(this.dayNightState);
+      // Broadcast every 20 ticks or on phase change
+      if (phaseChanged || state.tick % 20 === 0) {
+        this.broadcastAll({
+          type: ServerMessageType.DAY_NIGHT_UPDATE,
+          phase: this.dayNightState.currentPhase,
+          progress: this.dayNightState.progress,
+          tick: state.tick,
+        });
+      }
+    }
+
+    // 16. Tactical pings — expire old ones
+    if (this.pingState) {
+      tickPingSystem(this.pingState, state.tick);
+    }
+
+    // 17. Map scars — fade over time
+    if (this.scarState) {
+      tickScarSystem(this.scarState, state.tick);
+    }
   }
 
   /** Resource Processor capture: enemy units near undefended processor can capture it (§4.2) */

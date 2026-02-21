@@ -86,6 +86,42 @@ export const BALANCE = {
   // ── Tunnel ──
   TUNNEL_MOVE_TICKS: 40, // 2 seconds to teleport
 
+  // ── Day/Night Cycle ──
+  DAY_NIGHT_CYCLE_TICKS: 4800, // 240s = 4 min full cycle
+  DAWN_FRACTION: 0.1, // 10% of cycle
+  DAY_FRACTION: 0.4, // 40%
+  DUSK_FRACTION: 0.1, // 10%
+  NIGHT_FRACTION: 0.4, // 40%
+  NIGHT_VISION_PENALTY: 0.7, // vision range multiplied by 0.7 at night
+  NIGHT_SPEED_PENALTY: 0.85, // unit speed multiplied by 0.85 at night
+
+  // ── Veterancy ──
+  VETERAN_KILL_THRESHOLD: 3, // kills to reach Veteran (1 star)
+  ELITE_KILL_THRESHOLD: 7, // kills to reach Elite (2 stars)
+  LEGENDARY_KILL_THRESHOLD: 12, // kills to reach Legendary (3 stars)
+  VETERAN_DAMAGE_BONUS: 1.1, // +10% damage
+  VETERAN_SPEED_BONUS: 1.05, // +5% speed
+  ELITE_DAMAGE_BONUS: 1.2, // +20% damage
+  ELITE_SPEED_BONUS: 1.1, // +10% speed
+  LEGENDARY_DAMAGE_BONUS: 1.35, // +35% damage
+  LEGENDARY_SPEED_BONUS: 1.15, // +15% speed
+  LEGENDARY_HP_REGEN: 0.5, // HP regen per second (Legendary only)
+
+  // ── Map Scars ──
+  SCAR_FADE_TICKS: 12000, // 600s = 10 min until fully faded
+  SCAR_MAX_COUNT: 100, // garbage-collect oldest when exceeded
+  SCAR_BUILDING_RADIUS: 1.5, // tile radius for building rubble
+  SCAR_SUPER_WEAPON_RADIUS: 5, // tile radius for super weapon craters
+
+  // ── Tactical Pings ──
+  PING_COOLDOWN_TICKS: 60, // 3s between pings per player
+  PING_DURATION_TICKS: 100, // 5s visible
+  PING_MAX_ACTIVE: 3, // max simultaneous pings per player
+
+  // ── Kill Feed ──
+  KILL_FEED_MAX_ENTRIES: 6,
+  KILL_FEED_DISPLAY_SECONDS: 8,
+
   // ── Win Conditions ──
   KING_OF_HILL_TARGET: 300, // seconds
   DISCONNECT_TIMEOUT: 60, // seconds before elimination

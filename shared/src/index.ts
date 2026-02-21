@@ -11,20 +11,26 @@ export type {
 } from "./protocol.js";
 export {
   BuildingType,
+  DayPhase,
   GameEventType,
   GameMode,
+  PingType,
   RankTier,
+  ScarType,
   SuperWeaponType,
   TerrainType,
   UnitType,
+  VeterancyRank,
 } from "./types.js";
 export type {
   AllianceData,
   BuildingData,
   GameEvent,
   GameStateSnapshot,
+  KillFeedEntry,
   KothState,
   LeaderboardEntry,
+  MapScar,
   MatchPlayerRecord,
   MatchRecord,
   PlayerAccount,
@@ -35,6 +41,7 @@ export type {
   PlayerStats,
   Position,
   RoomInfo,
+  TacticalPing,
   TeamAssignment,
   UnitData,
 } from "./types.js";

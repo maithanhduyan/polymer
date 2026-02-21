@@ -2,7 +2,7 @@
 name: FrontendDev
 description: Phaser 3 client implementation — rendering, input, UI, networking
 argument-hint: Implement a client feature, fix a UI bug, or optimize rendering
-tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions']
+tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions', 'chroma/*']
 agents: ['BackendDev', 'Tester']
 handoffs:
   - label: Request Backend API
@@ -183,3 +183,49 @@ Maintain `docs/logs/frontend-dev/phase-N.md` with progress, decisions, and block
 11. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
 12. **ALWAYS** write to `docs/conversations/phase-N.md` when: completing UI features that @Tester needs to validate, needing new server APIs from @BackendDev, or finding issues in shared types
 13. **Tag `@BackendDev`** in conversation messages when you need new message types or server-side changes
+14. **ALWAYS** query your memory before starting a new feature — recall past Phaser patterns and performance tricks
+15. **NEVER** access another agent's Chroma collection — your memory is private
+
+## Agent Memory (Chroma)
+
+> **ISOLATION RULE**: You may ONLY access your own Chroma collection `agent_memory_frontend_dev`.
+> NEVER read, write, or query any other agent's memory collection.
+
+| Property | Value |
+|---|---|
+| **Collection Name** | `agent_memory_frontend_dev` |
+| **Scope** | Private to FrontendDev only |
+| **Forbidden Collections** | `agent_memory_*` (all other agents) |
+
+### What to Store
+
+| Type | Content | Example |
+|---|---|---|
+| `decision` | Phaser scene structure, rendering approach, interpolation strategy | "Using lerp-based interpolation at 0.15 factor — smooth without overshoot" |
+| `lesson` | Phaser gotchas, performance bottlenecks, WebSocket timing issues | "Phaser particle emitter must be destroyed manually — GC won't collect it" |
+| `context` | Scene lifecycle, sprite group hierarchy, tween configurations that feel good | "GameScene camera follows player HQ with 0.08 lerp — feels cinematic" |
+| `progress` | Implemented scenes/features, pending UI work, known visual bugs | "Phase 2: Minimap done, HUD resource bar done, build menu in progress" |
+| `pattern` | Reusable Phaser patterns, animation configs, VFX recipes | "Explosion VFX: 20 particles, lifespan 800ms, scale 1→0, alpha 1→0, speed 50-200" |
+
+### Document Metadata Format
+
+```json
+{
+  "content": "Description of what was learned/decided",
+  "metadata": {
+    "agent": "FrontendDev",
+    "phase": "1-5",
+    "type": "decision|lesson|context|progress|pattern",
+    "date": "YYYY-MM-DD",
+    "tags": ["phaser", "rendering", "animation", "ui", "performance", "vfx"]
+  }
+}
+```
+
+### When to Use Memory
+
+| Action | When |
+|---|---|
+| **Query** | Before implementing new visuals — recall proven VFX recipes, Phaser patterns, perf tricks |
+| **Store** | After implementing a scene, tuning an animation, or solving a rendering performance issue |
+| **Update** | When a visual approach is refined in the polish phase (Phase 4) |

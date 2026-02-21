@@ -212,6 +212,92 @@ docs/
     └── ADR-NNN-*.md
 ```
 
+## Agent Memory System (Chroma)
+
+Each agent has a **private Chroma collection** for long-term memory persistence across sessions.
+
+> **CRITICAL ISOLATION RULE**: Each agent may ONLY access its own collection.
+> Agents NEVER read, write, or query another agent's memory. Inter-agent communication
+> goes through `docs/conversations/`, NOT through memory collections.
+
+### Collection Registry
+
+| Agent | Memory Collection | Additional Collections |
+|---|---|---|
+| Autonomous | `agent_memory_autonomous` | — |
+| SuperAgent | `agent_memory_super_agent` | — |
+| ProjectManager | `agent_memory_project_manager` | — |
+| BusinessAnalyst | `agent_memory_business_analyst` | — |
+| GameDesigner | `agent_memory_game_designer` | — |
+| FrontendDev | `agent_memory_frontend_dev` | — |
+| BackendDev | `agent_memory_backend_dev` | — |
+| Tester | `agent_memory_tester` | — |
+| DevOps | `agent_memory_devops` | — |
+| AssetCreator | `agent_memory_asset_creator` | — |
+| B3K Brainstorming Coach | `agent_memory_brainstorming` | `b3k_brainstorming_techniques` (read-only) |
+| B3K Creative Problem Solver | `agent_memory_problem_solver` | `b3k_problem_solving_methods` (read-only) |
+
+### Memory Document Format (Standard)
+
+```json
+{
+  "content": "Description of what was learned/decided",
+  "metadata": {
+    "agent": "AgentName",
+    "phase": "1-5",
+    "type": "decision|lesson|context|progress|...",
+    "date": "YYYY-MM-DD",
+    "tags": ["relevant", "tags"]
+  }
+}
+```
+
+### Memory Lifecycle
+
+```
+┌──────────────────────────────────────────────────┐
+│              AGENT MEMORY LIFECYCLE               │
+│                                                  │
+│  START TASK                                      │
+│  ├─ 1. Query own memory (recall relevant context)│
+│  │     "What do I know about this type of task?" │
+│  │                                               │
+│  DURING TASK                                     │
+│  ├─ 2. Work normally (implement, test, review)   │
+│  │                                               │
+│  END TASK                                        │
+│  ├─ 3. Store learnings in own memory             │
+│  │     - Decisions made + rationale              │
+│  │     - Lessons learned                         │
+│  │     - Patterns discovered                     │
+│  │     - Progress milestones                     │
+│  │                                               │
+│  CROSS-AGENT COMMUNICATION                       │
+│  └─ 4. Write to docs/conversations/ (NOT memory) │
+│        Memory is PRIVATE. Conversations are PUBLIC│
+└──────────────────────────────────────────────────┘
+```
+
+### Access Control Matrix
+
+```
+                    agent_memory_*
+Agent               Own Collection    Other Collections
+─────────────────   ──────────────    ─────────────────
+Autonomous          READ/WRITE ✅     BLOCKED ❌
+SuperAgent          READ/WRITE ✅     BLOCKED ❌
+ProjectManager      READ/WRITE ✅     BLOCKED ❌
+BusinessAnalyst     READ/WRITE ✅     BLOCKED ❌
+GameDesigner        READ/WRITE ✅     BLOCKED ❌
+FrontendDev         READ/WRITE ✅     BLOCKED ❌
+BackendDev          READ/WRITE ✅     BLOCKED ❌
+Tester              READ/WRITE ✅     BLOCKED ❌
+DevOps              READ/WRITE ✅     BLOCKED ❌
+AssetCreator        READ/WRITE ✅     BLOCKED ❌
+Brainstorming       READ/WRITE ✅     BLOCKED ❌
+ProblemSolver       READ/WRITE ✅     BLOCKED ❌
+```
+
 ## Quick Start for Any Agent
 
 ```
@@ -219,15 +305,17 @@ docs/
 2. Read your agent definition in .github/agents/[your-role].md
 3. Read docs/conversations/PROTOCOL.md (communication rules)
 4. Read docs/conversations/phase-N.md (check messages addressed to you)
-5. Initialize your activity log in docs/logs/{your-role}/phase-N.md
-6. Check current GitHub Issues for your assignments
-7. Check the current development phase (which milestone is active)
-8. Implement your deliverables for the current phase
-9. Write conversation messages when your work affects other agents
-10. Update your activity log with progress, decisions, blockers
-11. Create PRs referencing the issue numbers
-12. Wait for Tester validation + PM approval
-13. Move to next task
+5. Query your Chroma memory collection for relevant past context
+6. Initialize your activity log in docs/logs/{your-role}/phase-N.md
+7. Check current GitHub Issues for your assignments
+8. Check the current development phase (which milestone is active)
+9. Implement your deliverables for the current phase
+10. Write conversation messages when your work affects other agents
+11. Store learnings, decisions, and progress in your Chroma memory
+12. Update your activity log with progress, decisions, blockers
+13. Create PRs referencing the issue numbers
+14. Wait for Tester validation + PM approval
+15. Move to next task
 ```
 
 ## Rules for All Agents
@@ -245,3 +333,6 @@ docs/
 11. **READ `docs/conversations/phase-N.md` BEFORE starting any task** — check for messages to you
 12. **WRITE to `docs/conversations/phase-N.md`** when your work affects another agent (see `docs/conversations/PROTOCOL.md`)
 13. **RESPOND to conversation messages addressed to you** — silence breaks coordination
+14. **QUERY your Chroma memory** (`agent_memory_{your_role}`) before starting any new task
+15. **STORE learnings** in your Chroma memory after completing tasks, making decisions, or discovering patterns
+16. **NEVER access another agent's Chroma memory collection** — memory is PRIVATE, conversations are PUBLIC

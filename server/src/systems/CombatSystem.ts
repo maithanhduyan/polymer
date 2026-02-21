@@ -2,10 +2,12 @@
 // Polymer Wars — Combat System
 // ═══════════════════════════════════════════════════════════════
 
-import { BALANCE, BuildingType, UnitType } from "@polymer/shared";
+import { BALANCE, BuildingType, UnitType, VeterancyRank } from "@polymer/shared";
 import type { GameState, ServerUnit } from "../game/GameState.js";
 import { distance } from "@polymer/shared";
 import type { SpatialHash } from "../utils/SpatialHash.js";
+import { getDamageMultiplier, registerKill } from "./VeterancySystem.js";
+import type { VeterancyEvent } from "./VeterancySystem.js";
 
 /** Get DPS for a unit type from balance constants */
 function getUnitDps(type: UnitType): number {
@@ -19,8 +21,17 @@ function getUnitRange(type: UnitType): number {
 }
 
 export interface CombatEvent {
-  type: "unit_died" | "building_destroyed";
+  type: "unit_died" | "building_destroyed" | "damage_dealt";
   id: number;
+  attackerId?: number; // who dealt the killing blow / damage
+  damage?: number; // for damage_dealt events
+  x?: number;
+  y?: number;
+}
+
+export interface CombatResult {
+  events: CombatEvent[];
+  veterancyPromotions: VeterancyEvent[];
 }
 
 /** Suicide Bomber blast radius in tiles */
@@ -30,8 +41,9 @@ export function tickCombatSystem(
   state: GameState,
   alliedPairs?: Set<string>,
   unitSpatialHash?: SpatialHash<ServerUnit>,
-): CombatEvent[] {
+): CombatResult {
   const events: CombatEvent[] = [];
+  const veterancyPromotions: VeterancyEvent[] = [];
   const damagePerTick = 1 / BALANCE.TICK_RATE; // DPS → damage per tick
 
   // Helper: check if two owners are allied
@@ -39,6 +51,19 @@ export function tickCombatSystem(
     if (!alliedPairs) return false;
     const key = a < b ? `${a}-${b}` : `${b}-${a}`;
     return alliedPairs.has(key);
+  };
+
+  /** Apply veterancy damage bonus to raw DPS. */
+  const applyVeterancy = (baseDps: number, unit: ServerUnit): number => {
+    const rank = unit.veterancy ?? VeterancyRank.ROOKIE;
+    return baseDps * getDamageMultiplier(rank);
+  };
+
+  /** Register a kill on the attacker and collect any promotion event. */
+  const onKill = (attacker: ServerUnit | undefined): void => {
+    if (!attacker) return;
+    const event = registerKill(attacker);
+    if (event) veterancyPromotions.push(event);
   };
 
   // Track bombers that detonate this tick (process after main loop)
@@ -68,9 +93,13 @@ export function tickCombatSystem(
           detonatingBombers.push(unit);
           continue;
         }
-        targetUnit.hp -= dps * damagePerTick;
+        const effectiveDps = applyVeterancy(dps, unit);
+        const dmg = effectiveDps * damagePerTick;
+        targetUnit.hp -= dmg;
+        events.push({ type: "damage_dealt", id: targetUnit.id, attackerId: unit.id, damage: dmg, x: targetUnit.x, y: targetUnit.y });
         if (targetUnit.hp <= 0) {
-          events.push({ type: "unit_died", id: targetUnit.id });
+          events.push({ type: "unit_died", id: targetUnit.id, attackerId: unit.id });
+          onKill(unit);
           state.removeUnit(targetUnit.id);
         }
       }
@@ -91,9 +120,12 @@ export function tickCombatSystem(
           detonatingBombers.push(unit);
           continue;
         }
-        targetBuilding.hp -= dps * damagePerTick;
+        const effectiveDps = applyVeterancy(dps, unit);
+        const dmg = effectiveDps * damagePerTick;
+        targetBuilding.hp -= dmg;
+        events.push({ type: "damage_dealt", id: targetBuilding.id, attackerId: unit.id, damage: dmg, x: targetBuilding.x, y: targetBuilding.y });
         if (targetBuilding.hp <= 0) {
-          events.push({ type: "building_destroyed", id: targetBuilding.id });
+          events.push({ type: "building_destroyed", id: targetBuilding.id, attackerId: unit.id });
           state.removeBuilding(targetBuilding.id);
         }
       }
@@ -115,7 +147,8 @@ export function tickCombatSystem(
         const falloff = 1 - (dist / BOMBER_BLAST_RADIUS) * 0.5;
         target.hp -= burstDamage * falloff;
         if (target.hp <= 0) {
-          events.push({ type: "unit_died", id: target.id });
+          events.push({ type: "unit_died", id: target.id, attackerId: bomber.id });
+          onKill(bomber);
           state.removeUnit(target.id);
         }
       }
@@ -130,7 +163,7 @@ export function tickCombatSystem(
         const falloff = 1 - (dist / BOMBER_BLAST_RADIUS) * 0.5;
         target.hp -= burstDamage * falloff;
         if (target.hp <= 0) {
-          events.push({ type: "building_destroyed", id: target.id });
+          events.push({ type: "building_destroyed", id: target.id, attackerId: bomber.id });
           state.removeBuilding(target.id);
         }
       }
@@ -188,5 +221,5 @@ export function tickCombatSystem(
     }
   }
 
-  return events;
+  return { events, veterancyPromotions };
 }

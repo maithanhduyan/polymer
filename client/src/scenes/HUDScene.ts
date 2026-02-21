@@ -3,7 +3,8 @@
 // ═══════════════════════════════════════════════════════════════
 
 import Phaser from "phaser";
-import { BALANCE, BuildingType, GameEventType, SuperWeaponType, UnitType } from "@polymer/shared";
+import { BALANCE, BuildingType, GameEventType, PingType, SuperWeaponType, UnitType } from "@polymer/shared";
+import type { KillFeedEntry } from "@polymer/shared";
 import type { StateReceiver } from "../networking/StateReceiver.js";
 import type { CommandSender } from "../networking/CommandSender.js";
 import type { GameScene } from "./GameScene.js";
@@ -149,6 +150,14 @@ export class HUDScene extends Phaser.Scene {
   private chatMessages: Phaser.GameObjects.Text[] = [];
   private chatInputActive = false;
 
+  // ── Creative Features ──
+  // Kill feed
+  private killFeedTexts: Phaser.GameObjects.Text[] = [];
+  // Day/Night indicator
+  private dayNightText!: Phaser.GameObjects.Text;
+  // Ping buttons
+  private pingPanel!: Phaser.GameObjects.Container;
+
   constructor() {
     super({ key: "HUDScene" });
   }
@@ -255,6 +264,25 @@ export class HUDScene extends Phaser.Scene {
         this.minimap.refreshTerrain(this.receiver.mapSeed);
       }
     }
+
+    // ── Creative: Kill Feed (top-right, below minimap) ──
+    this.createKillFeedUI(w);
+
+    // ── Creative: Day/Night indicator (top bar) ──
+    this.dayNightText = this.add
+      .text(530, 8, "☀ Day", {
+        fontSize: "14px",
+        fontFamily: "monospace",
+        color: "#ffcc00",
+      })
+      .setScrollFactor(0)
+      .setDepth(1000);
+
+    // ── Creative: Ping buttons (left edge) ──
+    this.createPingPanel(h);
+
+    // ── Creative: Wire callbacks ──
+    this.setupCreativeCallbacks();
 
     // Handle resize
     this.scale.on("resize", (size: Phaser.Structs.Size) => {
@@ -1337,5 +1365,117 @@ export class HUDScene extends Phaser.Scene {
       this.scene.stop("HUDScene");
       this.scene.start("MenuScene");
     });
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Creative Features — Kill Feed, Ping Panel, Day/Night, Callbacks
+  // ═══════════════════════════════════════════════════════════════
+
+  private createKillFeedUI(w: number): void {
+    // Kill feed texts (right side, below minimap area)
+    const startY = 230;
+    for (let i = 0; i < BALANCE.KILL_FEED_MAX_ENTRIES; i++) {
+      const text = this.add
+        .text(w - 10, startY + i * 18, "", {
+          fontSize: "11px",
+          fontFamily: "monospace",
+          color: "#cccccc",
+          stroke: "#000000",
+          strokeThickness: 1,
+        })
+        .setOrigin(1, 0)
+        .setScrollFactor(0)
+        .setDepth(1100)
+        .setAlpha(0);
+      this.killFeedTexts.push(text);
+    }
+  }
+
+  private addKillFeedEntry(entry: KillFeedEntry): void {
+    // Shift existing entries down
+    for (let i = this.killFeedTexts.length - 1; i > 0; i--) {
+      this.killFeedTexts[i].setText(this.killFeedTexts[i - 1].text);
+      this.killFeedTexts[i].setAlpha(this.killFeedTexts[i - 1].alpha * 0.85);
+    }
+    // Add new entry at top
+    const text = `${entry.killerName} ⚔ ${entry.victimName}`;
+    this.killFeedTexts[0].setText(text).setAlpha(1);
+
+    // Fade out oldest
+    this.tweens.add({
+      targets: this.killFeedTexts[0],
+      alpha: 0,
+      duration: BALANCE.KILL_FEED_DISPLAY_SECONDS * 1000,
+      ease: "Cubic.easeIn",
+    });
+  }
+
+  private createPingPanel(h: number): void {
+    this.pingPanel = this.add.container(10, h / 2 - 80).setDepth(1000).setScrollFactor(0);
+
+    const bg = this.add.rectangle(0, 0, 36, 180, 0x0a0a0a, 0.7).setOrigin(0);
+    this.pingPanel.add(bg);
+
+    const pings: { type: PingType; label: string; color: string }[] = [
+      { type: PingType.ALERT, label: "⚠", color: "#ffff00" },
+      { type: PingType.ATTACK, label: "⚔", color: "#ff4444" },
+      { type: PingType.DEFEND, label: "🛡", color: "#4488ff" },
+      { type: PingType.HELP, label: "❗", color: "#ff8800" },
+      { type: PingType.ON_MY_WAY, label: "➤", color: "#00ff00" },
+    ];
+
+    pings.forEach((p, i) => {
+      const btn = this.add
+        .text(18, 10 + i * 34, p.label, {
+          fontSize: "18px",
+          color: p.color,
+          backgroundColor: "#1a1a1a",
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+
+      btn.on("pointerdown", () => {
+        if (this.sender && this.gameScene) {
+          // Center of viewport in world coordinates
+          const cam = this.gameScene.cameras.main;
+          const worldX = cam.scrollX + cam.width / 2;
+          const worldY = cam.scrollY + cam.height / 2;
+          const tileX = Math.round(worldX / 32); // TILE_SIZE
+          const tileY = Math.round(worldY / 32);
+          this.sender.sendPing(p.type, tileX, tileY);
+        }
+      });
+
+      btn.on("pointerover", () => btn.setScale(1.2));
+      btn.on("pointerout", () => btn.setScale(1.0));
+
+      this.pingPanel.add(btn);
+    });
+  }
+
+  private setupCreativeCallbacks(): void {
+    if (!this.receiver) return;
+
+    this.receiver.onKillFeed = (entry) => {
+      this.addKillFeedEntry(entry);
+    };
+
+    this.receiver.onDayNightUpdate = (phase, _progress) => {
+      const icons: Record<string, string> = {
+        dawn: "🌅 Dawn",
+        day: "☀ Day",
+        dusk: "🌆 Dusk",
+        night: "🌙 Night",
+      };
+      const colors: Record<string, string> = {
+        dawn: "#ff8844",
+        day: "#ffcc00",
+        dusk: "#8844aa",
+        night: "#4466aa",
+      };
+      this.dayNightText.setText(icons[phase] ?? "☀ Day");
+      this.dayNightText.setColor(colors[phase] ?? "#ffcc00");
+    };
   }
 }

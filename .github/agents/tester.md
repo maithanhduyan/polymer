@@ -2,7 +2,7 @@
 name: Tester
 description: QA/Test engineer — unit tests, integration tests, stress tests, performance
 argument-hint: Write tests, run test suite, or report bugs
-tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions']
+tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'execute/testFailure', 'vscode/getErrors', 'vscode/askQuestions', 'chroma/*']
 agents: ['FrontendDev', 'BackendDev']
 handoffs:
   - label: Report Bug to Frontend
@@ -153,3 +153,49 @@ Maintain `docs/logs/tester/phase-N.md` with test results, coverage, and bugs fou
 8. **ALWAYS** write to `docs/conversations/phase-N.md` when: finding bugs (tag the owning agent), completing test suites, or reporting test coverage gaps
 9. **Use `Bug-Report` tag** in conversation messages and tag the agent who owns the buggy code
 10. **Verify bug fixes** reported via conversation `Bug-Fix` messages and respond with confirmation
+11. **ALWAYS** query your memory before writing tests — recall past edge cases and test patterns
+12. **NEVER** access another agent's Chroma collection — your memory is private
+
+## Agent Memory (Chroma)
+
+> **ISOLATION RULE**: You may ONLY access your own Chroma collection `agent_memory_tester`.
+> NEVER read, write, or query any other agent's memory collection.
+
+| Property | Value |
+|---|---|
+| **Collection Name** | `agent_memory_tester` |
+| **Scope** | Private to Tester only |
+| **Forbidden Collections** | `agent_memory_*` (all other agents) |
+
+### What to Store
+
+| Type | Content | Example |
+|---|---|---|
+| `decision` | Test strategy choices, coverage priority decisions | "Focus integration tests on Room.ts tick loop — highest bug density area" |
+| `lesson` | Recurring bug patterns, flaky test causes, edge cases that always break | "WebSocket close during state sync causes crash — always test disconnect mid-tick" |
+| `context` | Test infrastructure setup, helper utilities, mock patterns | "MockRoom helper: creates 2 players, ticks 10 frames, returns state snapshot" |
+| `progress` | Test coverage per phase, known gaps, regression suite status | "Phase 2: 85% system coverage, 60% integration. Gap: pathfinding edge cases" |
+| `bug_pattern` | Common bug signatures, reproduction steps that always work | "Off-by-one in spatial hash query — entities at grid boundary get missed" |
+
+### Document Metadata Format
+
+```json
+{
+  "content": "Description of what was learned/decided",
+  "metadata": {
+    "agent": "Tester",
+    "phase": "1-5",
+    "type": "decision|lesson|context|progress|bug_pattern",
+    "date": "YYYY-MM-DD",
+    "tags": ["unit-test", "integration", "load-test", "edge-case", "regression", "bug"]
+  }
+}
+```
+
+### When to Use Memory
+
+| Action | When |
+|---|---|
+| **Query** | Before writing tests for a system — recall known edge cases and bug patterns for similar systems |
+| **Store** | After finding a bug (store pattern), after completing a test suite, after identifying a flaky test cause |
+| **Update** | When a bug pattern is confirmed fixed and regression test is added |

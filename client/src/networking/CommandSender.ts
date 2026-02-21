@@ -6,6 +6,7 @@ import {
   ClientMessageType,
   type BuildingType,
   type GameMode,
+  type PingType,
   type SuperWeaponType,
 } from "@polymer/shared";
 import type { Socket } from "./Socket.js";
@@ -87,6 +88,10 @@ export class CommandSender {
 
   chat(message: string): void {
     this.socket.send({ type: ClientMessageType.CHAT, message });
+  }
+
+  sendPing(pingType: PingType, x: number, y: number): void {
+    this.socket.send({ type: ClientMessageType.PING, pingType, x, y });
   }
 
   // ── Auth ──

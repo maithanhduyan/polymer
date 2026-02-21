@@ -165,6 +165,20 @@ export class SFXManager {
     this.ctx?.close();
     this.ctx = null;
   }
+
+  /** Veterancy rank-up — ascending sparkle tones */
+  levelUp(): void {
+    this.playTone(600, 0.1, "sine", 0.12, 0);
+    this.playTone(800, 0.1, "sine", 0.12, 0.1);
+    this.playTone(1000, 0.15, "sine", 0.15, 0.2);
+    this.playTone(1200, 0.2, "sine", 0.08, 0.3);
+  }
+
+  /** Tactical ping — short alert beep */
+  ping(): void {
+    this.playTone(880, 0.08, "square", 0.08, 0);
+    this.playTone(1100, 0.08, "square", 0.06, 0.08);
+  }
 }
 
 /** Singleton for global sound access */

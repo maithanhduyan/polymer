@@ -2,7 +2,7 @@
 name: DevOps
 description: CI/CD, deployment, Git workflow, infrastructure, and docs structure
 argument-hint: Set up CI/CD, manage Git workflow, or configure infrastructure
-tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'vscode/askQuestions']
+tools: ['agent', 'search', 'read', 'edit', 'create', 'execute/runInTerminal', 'execute/getTerminalOutput', 'vscode/askQuestions', 'chroma/*']
 agents: ['FrontendDev', 'BackendDev', 'Tester']
 handoffs:
   - label: Report to PM
@@ -106,3 +106,49 @@ Maintain `docs/logs/issues-devops/phase-N.md` with infrastructure tasks and CI/C
 10. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
 11. **ALWAYS** write to `docs/conversations/phase-N.md` when: CI/CD changes affect the build process, infrastructure changes require agent action, or pipeline failures need attention
 12. **Ensure `docs/conversations/` directory** is included in the docs/ structure maintenance
+13. **ALWAYS** query your memory before making infrastructure changes — recall past deployment issues
+14. **NEVER** access another agent's Chroma collection — your memory is private
+
+## Agent Memory (Chroma)
+
+> **ISOLATION RULE**: You may ONLY access your own Chroma collection `agent_memory_devops`.
+> NEVER read, write, or query any other agent's memory collection.
+
+| Property | Value |
+|---|---|
+| **Collection Name** | `agent_memory_devops` |
+| **Scope** | Private to DevOps only |
+| **Forbidden Collections** | `agent_memory_*` (all other agents) |
+
+### What to Store
+
+| Type | Content | Example |
+|---|---|---|
+| `decision` | Infrastructure choices, CI/CD pipeline design, Docker image strategy | "Multi-stage Docker build — builder stage + slim runtime. Image size: 85MB" |
+| `lesson` | Deployment failures, CI gotchas, environment variable pitfalls | "Bun install needs --frozen-lockfile in CI or it modifies lockfile" |
+| `context` | Server config, port mappings, Docker network setup, cloud provider notes | "PostgreSQL on port 5432, Redis on 6379, game server on 3000, client on 8080" |
+| `progress` | Pipeline status, deployment milestones, infrastructure roadmap | "Phase 5: Docker Compose done, CI pipeline done, cloud deploy pending" |
+| `runbook` | Operational procedures, rollback steps, monitoring setup | "Rollback: docker-compose down && git checkout HEAD~1 && docker-compose up" |
+
+### Document Metadata Format
+
+```json
+{
+  "content": "Description of what was learned/decided",
+  "metadata": {
+    "agent": "DevOps",
+    "phase": "1-5",
+    "type": "decision|lesson|context|progress|runbook",
+    "date": "YYYY-MM-DD",
+    "tags": ["docker", "ci-cd", "deployment", "infrastructure", "monitoring"]
+  }
+}
+```
+
+### When to Use Memory
+
+| Action | When |
+|---|---|
+| **Query** | Before any infrastructure change — recall past failures and working configurations |
+| **Store** | After setting up a pipeline stage, resolving a deployment issue, or configuring a service |
+| **Update** | When infrastructure evolves (new services, config changes, cloud migration) |

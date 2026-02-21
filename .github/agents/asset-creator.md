@@ -2,7 +2,7 @@
 name: AssetCreator
 description: Pixel-art sprites, tilesets, UI elements, sound effects, and music
 argument-hint: Create sprites, design tilesets, or produce audio assets
-tools: ['search', 'read', 'edit', 'create', 'execute/runInTerminal', 'vscode/askQuestions', 'agent']
+tools: [vscode/askQuestions, execute/runInTerminal, read, agent, edit, search, 'chroma/*']
 agents: ['FrontendDev']
 handoffs:
   - label: Deliver to Frontend
@@ -107,3 +107,49 @@ Maintain `docs/logs/asset-creator/phase-N.md` with completed assets and style de
 9. **ALWAYS** read `docs/conversations/phase-N.md` before starting any task
 10. **ALWAYS** write to `docs/conversations/phase-N.md` with `Implementation-Done` tag when delivering assets — tag `@FrontendDev` for integration
 11. **Respond to asset requests** from `@FrontendDev` posted in conversation log
+12. **ALWAYS** query your memory before starting a new task — recall past style decisions and asset patterns
+13. **NEVER** access another agent's Chroma collection — your memory is private
+
+## Agent Memory (Chroma)
+
+> **ISOLATION RULE**: You may ONLY access your own Chroma collection `agent_memory_asset_creator`.
+> NEVER read, write, or query any other agent's memory collection.
+
+| Property | Value |
+|---|---|
+| **Collection Name** | `agent_memory_asset_creator` |
+| **Scope** | Private to AssetCreator only |
+| **Forbidden Collections** | `agent_memory_*` (all other agents) |
+
+### What to Store
+
+| Type | Content | Example |
+|---|---|---|
+| `decision` | Art style choices, palette decisions, sprite size rationale | "Chose 4-frame walk cycle for infantry (vs 8) for perf budget" |
+| `lesson` | Pitfalls with Phaser atlas format, optimization tricks | "JSON Hash atlas loads 30% faster than JSON Array in Phaser 3.60" |
+| `context` | Color palette hex codes, sprite naming conventions, asset pipeline notes | "Player colors: #FF4444, #4488FF, #44CC44, #FFAA00, #AA44FF, #FF88CC, #44FFFF, #FFFFFF" |
+| `progress` | Which assets are complete per phase, what's pending | "Phase 2: All infantry sprites done, vehicle factory sprite pending" |
+| `reference` | Visual references, style guide snippets, post-apocalyptic aesthetic rules | "Rust tones: #8B4513, #A0522D; Toxic green: #39FF14, #00FF41" |
+
+### Document Metadata Format
+
+```json
+{
+  "content": "Description of what was learned/decided",
+  "metadata": {
+    "agent": "AssetCreator",
+    "phase": "1-5",
+    "type": "decision|lesson|context|progress|reference",
+    "date": "YYYY-MM-DD",
+    "tags": ["sprite", "palette", "animation", "atlas", "audio"]
+  }
+}
+```
+
+### When to Use Memory
+
+| Action | When |
+|---|---|
+| **Query** | Before creating new assets — recall style decisions, palette, naming conventions |
+| **Store** | After completing an asset batch, establishing a new style rule, or discovering a Phaser atlas optimization |
+| **Update** | When art style evolves or palette changes across phases |
