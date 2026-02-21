@@ -36,6 +36,16 @@ export {
   TerrainType,
   UnitType,
   VeterancyRank,
+  // Scale features
+  AchievementCategory,
+  ChallengeType,
+  FriendStatus,
+  ItemRarity,
+  MatchmakingRegion,
+  NotificationType,
+  PlayerOnlineStatus,
+  QueueStatus,
+  RewardType,
 } from "./types.js";
 export type {
   AllianceData,
@@ -59,6 +69,22 @@ export type {
   TacticalPing,
   TeamAssignment,
   UnitData,
+  // Scale features
+  Achievement,
+  Challenge,
+  ClusterStatus,
+  DirectMessage,
+  FriendEntry,
+  FriendRequest,
+  GameNotification,
+  PlayerAchievement,
+  PlayerSeasonProgress,
+  QueueEntry,
+  QueueUpdate,
+  RewardItem,
+  Season,
+  SeasonReward,
+  ServerNode,
 } from "./types.js";
 export {
   clamp,

@@ -326,3 +326,254 @@ export interface LeaderboardEntry {
   losses: number;
   winRate: number;
 }
+
+// ══════════════════════════════════════════════════════════════
+// Scale Features (>1M Players)
+// ══════════════════════════════════════════════════════════════
+
+// ── Matchmaking Queue ──
+
+export enum MatchmakingRegion {
+  AUTO = "auto",
+  NA = "na",
+  EU = "eu",
+  ASIA = "asia",
+  SA = "sa",
+  OCE = "oce",
+}
+
+export enum QueueStatus {
+  IDLE = "idle",
+  QUEUED = "queued",
+  MATCHED = "matched",
+  CANCELLED = "cancelled",
+}
+
+export interface QueueEntry {
+  accountId: string;
+  username: string;
+  elo: number;
+  gameMode: GameMode;
+  region: MatchmakingRegion;
+  queuedAt: number; // timestamp ms
+  eloRange: number; // expands over time
+}
+
+export interface QueueUpdate {
+  status: QueueStatus;
+  position: number; // estimated position in queue
+  estimatedWaitSeconds: number;
+  playersInQueue: number;
+  matchedRoomId?: string; // set when matched
+}
+
+// ── Season / Battle Pass ──
+
+export interface Season {
+  id: number;
+  name: string;
+  startDate: string; // ISO 8601
+  endDate: string;
+  isActive: boolean;
+  rewardTiers: SeasonReward[];
+  totalXpRequired: number;
+}
+
+export interface SeasonReward {
+  tier: number;
+  xpRequired: number;
+  reward: RewardItem;
+  isPremium: boolean; // battle pass only
+}
+
+export interface RewardItem {
+  type: RewardType;
+  id: string;
+  name: string;
+  description: string;
+  rarity: ItemRarity;
+  iconUrl?: string;
+}
+
+export enum RewardType {
+  TITLE = "title",
+  AVATAR = "avatar",
+  BANNER = "banner",
+  UNIT_SKIN = "unit_skin",
+  BUILDING_SKIN = "building_skin",
+  EMOTE = "emote",
+  XP_BOOST = "xp_boost",
+  LOOT_BOX = "loot_box",
+}
+
+export enum ItemRarity {
+  COMMON = "common",
+  UNCOMMON = "uncommon",
+  RARE = "rare",
+  EPIC = "epic",
+  LEGENDARY = "legendary",
+}
+
+export interface PlayerSeasonProgress {
+  seasonId: number;
+  xp: number;
+  level: number;
+  hasBattlePass: boolean;
+  claimedRewards: number[]; // tier indices already claimed
+  dailyChallenges: Challenge[];
+  weeklyChallenges: Challenge[];
+}
+
+export interface Challenge {
+  id: string;
+  description: string;
+  type: ChallengeType;
+  target: number; // e.g. "Kill 10 units" → target=10
+  progress: number;
+  xpReward: number;
+  isCompleted: boolean;
+  expiresAt: string; // ISO 8601
+}
+
+export enum ChallengeType {
+  KILL_UNITS = "kill_units",
+  WIN_GAMES = "win_games",
+  BUILD_STRUCTURES = "build_structures",
+  COLLECT_RESOURCES = "collect_resources",
+  DESTROY_BUILDINGS = "destroy_buildings",
+  PLAY_GAME_MODE = "play_game_mode",
+  USE_SUPER_WEAPON = "use_super_weapon",
+  FORM_ALLIANCE = "form_alliance",
+  REACH_TIER = "reach_tier",
+  TRAIN_UNITS = "train_units",
+  REFINE_ELECTRIC = "refine_electric",
+  SURVIVE_MINUTES = "survive_minutes",
+}
+
+// ── Achievements ──
+
+export interface Achievement {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  category: AchievementCategory;
+  rarity: ItemRarity;
+  xpReward: number;
+  isSecret: boolean; // hidden until unlocked
+}
+
+export interface PlayerAchievement {
+  achievementId: string;
+  unlockedAt: string; // ISO 8601
+  progress: number; // for progressive achievements
+  target: number;
+  isCompleted: boolean;
+}
+
+export enum AchievementCategory {
+  COMBAT = "combat",
+  BUILDING = "building",
+  ECONOMY = "economy",
+  DIPLOMACY = "diplomacy",
+  SURVIVAL = "survival",
+  LEGENDARY = "legendary",
+  SOCIAL = "social",
+  SEASONAL = "seasonal",
+}
+
+// ── Social / Friends ──
+
+export enum FriendStatus {
+  PENDING = "pending",
+  ACCEPTED = "accepted",
+  BLOCKED = "blocked",
+}
+
+export enum PlayerOnlineStatus {
+  OFFLINE = "offline",
+  ONLINE = "online",
+  IN_GAME = "in_game",
+  IN_QUEUE = "in_queue",
+}
+
+export interface FriendEntry {
+  accountId: string;
+  username: string;
+  displayName: string;
+  status: FriendStatus;
+  onlineStatus: PlayerOnlineStatus;
+  elo: number;
+  tier: RankTier;
+  currentRoomId?: string; // if in_game, spectate-able
+  addedAt: string; // ISO 8601
+}
+
+export interface FriendRequest {
+  fromAccountId: string;
+  fromUsername: string;
+  toAccountId: string;
+  sentAt: string;
+}
+
+export interface DirectMessage {
+  id: string;
+  fromAccountId: string;
+  fromUsername: string;
+  toAccountId: string;
+  message: string;
+  sentAt: string;
+  isRead: boolean;
+}
+
+// ── Server Cluster / Scaling ──
+
+export interface ServerNode {
+  id: string;
+  region: MatchmakingRegion;
+  host: string;
+  port: number;
+  activeRooms: number;
+  activePlayers: number;
+  cpuLoad: number; // 0-100
+  memoryMB: number;
+  maxRooms: number;
+  isHealthy: boolean;
+  lastHeartbeatAt: string;
+}
+
+export interface ClusterStatus {
+  totalNodes: number;
+  totalRooms: number;
+  totalPlayers: number;
+  totalPlayersInQueue: number;
+  regions: Record<string, { nodes: number; players: number; rooms: number }>;
+}
+
+// ── Notifications ──
+
+export interface GameNotification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  iconUrl?: string;
+  createdAt: string;
+  isRead: boolean;
+  actionUrl?: string; // deep link
+}
+
+export enum NotificationType {
+  FRIEND_REQUEST = "friend_request",
+  FRIEND_ACCEPTED = "friend_accepted",
+  ACHIEVEMENT = "achievement",
+  SEASON_REWARD = "season_reward",
+  CHALLENGE_COMPLETED = "challenge_completed",
+  RANK_UP = "rank_up",
+  RANK_DOWN = "rank_down",
+  SYSTEM = "system",
+  MATCH_INVITE = "match_invite",
+  MATCH_FOUND = "match_found",
+  ELO_CHANGE = "elo_change",
+  GAME_EVENT = "game_event",
+}

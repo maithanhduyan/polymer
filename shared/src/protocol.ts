@@ -61,6 +61,37 @@ export enum ClientMessageType {
   GET_PROFILE = "get_profile",
   GET_LEADERBOARD = "get_leaderboard",
   GET_MATCH_HISTORY = "get_match_history",
+
+  // Matchmaking
+  QUEUE_JOIN = "queue_join",
+  QUEUE_LEAVE = "queue_leave",
+
+  // Social / Friends
+  FRIEND_ADD = "friend_add",
+  FRIEND_REMOVE = "friend_remove",
+  FRIEND_ACCEPT = "friend_accept",
+  FRIEND_BLOCK = "friend_block",
+  FRIEND_LIST = "friend_list",
+  SEND_DM = "send_dm",
+  GET_DMS = "get_dms",
+  INVITE_TO_MATCH = "invite_to_match",
+
+  // Season / Battle Pass
+  GET_SEASON = "get_season",
+  GET_SEASON_PROGRESS = "get_season_progress",
+  CLAIM_REWARD = "claim_reward",
+  BUY_BATTLE_PASS = "buy_battle_pass",
+
+  // Achievements
+  GET_ACHIEVEMENTS = "get_achievements",
+  GET_MY_ACHIEVEMENTS = "get_my_achievements",
+
+  // Notifications
+  GET_NOTIFICATIONS = "get_notifications",
+  MARK_NOTIFICATION_READ = "mark_notification_read",
+
+  // Server Status
+  GET_CLUSTER_STATUS = "get_cluster_status",
 }
 
 export type ClientMessage =
@@ -102,7 +133,32 @@ export type ClientMessage =
   // Profile / Leaderboard
   | { type: ClientMessageType.GET_PROFILE; accountId?: string }
   | { type: ClientMessageType.GET_LEADERBOARD; page: number; pageSize: number }
-  | { type: ClientMessageType.GET_MATCH_HISTORY; accountId?: string; page: number; pageSize: number };
+  | { type: ClientMessageType.GET_MATCH_HISTORY; accountId?: string; page: number; pageSize: number }
+  // Matchmaking
+  | { type: ClientMessageType.QUEUE_JOIN; gameMode: GameMode; region: import("./types.js").MatchmakingRegion }
+  | { type: ClientMessageType.QUEUE_LEAVE }
+  // Social
+  | { type: ClientMessageType.FRIEND_ADD; targetUsername: string }
+  | { type: ClientMessageType.FRIEND_REMOVE; targetAccountId: string }
+  | { type: ClientMessageType.FRIEND_ACCEPT; fromAccountId: string }
+  | { type: ClientMessageType.FRIEND_BLOCK; targetAccountId: string }
+  | { type: ClientMessageType.FRIEND_LIST }
+  | { type: ClientMessageType.SEND_DM; toAccountId: string; message: string }
+  | { type: ClientMessageType.GET_DMS; withAccountId: string; page: number }
+  | { type: ClientMessageType.INVITE_TO_MATCH; targetAccountId: string; roomId: string }
+  // Season
+  | { type: ClientMessageType.GET_SEASON }
+  | { type: ClientMessageType.GET_SEASON_PROGRESS }
+  | { type: ClientMessageType.CLAIM_REWARD; tier: number }
+  | { type: ClientMessageType.BUY_BATTLE_PASS }
+  // Achievements
+  | { type: ClientMessageType.GET_ACHIEVEMENTS }
+  | { type: ClientMessageType.GET_MY_ACHIEVEMENTS }
+  // Notifications
+  | { type: ClientMessageType.GET_NOTIFICATIONS; page: number }
+  | { type: ClientMessageType.MARK_NOTIFICATION_READ; notificationId: string }
+  // Cluster
+  | { type: ClientMessageType.GET_CLUSTER_STATUS };
 
 // ── Server → Client Messages ──
 
@@ -159,6 +215,37 @@ export enum ServerMessageType {
   PROFILE = "profile",
   LEADERBOARD = "leaderboard",
   MATCH_HISTORY = "match_history",
+
+  // Matchmaking
+  QUEUE_UPDATE = "queue_update",
+  QUEUE_MATCHED = "queue_matched",
+  QUEUE_ERROR = "queue_error",
+
+  // Social / Friends
+  FRIEND_LIST_RESULT = "friend_list_result",
+  FRIEND_REQUEST_RECEIVED = "friend_request_received",
+  FRIEND_STATUS_CHANGED = "friend_status_changed",
+  DM_RECEIVED = "dm_received",
+  DM_HISTORY = "dm_history",
+  MATCH_INVITE_RECEIVED = "match_invite_received",
+
+  // Season / Battle Pass
+  SEASON_INFO = "season_info",
+  SEASON_PROGRESS = "season_progress",
+  SEASON_REWARD_CLAIMED = "season_reward_claimed",
+  SEASON_XP_GAINED = "season_xp_gained",
+
+  // Achievements
+  ACHIEVEMENTS_LIST = "achievements_list",
+  PLAYER_ACHIEVEMENTS = "player_achievements",
+  ACHIEVEMENT_UNLOCKED = "achievement_unlocked",
+
+  // Notifications
+  NOTIFICATIONS = "notifications",
+  NOTIFICATION_NEW = "notification_new",
+
+  // Cluster
+  CLUSTER_STATUS = "cluster_status",
 }
 
 export type StateChange =
@@ -220,4 +307,29 @@ export type ServerMessage =
   // Profile / Leaderboard
   | { type: ServerMessageType.PROFILE; profile: import("./types.js").PlayerProfile }
   | { type: ServerMessageType.LEADERBOARD; entries: import("./types.js").LeaderboardEntry[]; total: number; page: number }
-  | { type: ServerMessageType.MATCH_HISTORY; matches: import("./types.js").MatchRecord[]; total: number; page: number };
+  | { type: ServerMessageType.MATCH_HISTORY; matches: import("./types.js").MatchRecord[]; total: number; page: number }
+  // Matchmaking
+  | { type: ServerMessageType.QUEUE_UPDATE; update: import("./types.js").QueueUpdate }
+  | { type: ServerMessageType.QUEUE_MATCHED; roomId: string; region: import("./types.js").MatchmakingRegion; serverHost: string }
+  | { type: ServerMessageType.QUEUE_ERROR; message: string }
+  // Social
+  | { type: ServerMessageType.FRIEND_LIST_RESULT; friends: import("./types.js").FriendEntry[]; pendingRequests: import("./types.js").FriendRequest[] }
+  | { type: ServerMessageType.FRIEND_REQUEST_RECEIVED; from: import("./types.js").FriendRequest }
+  | { type: ServerMessageType.FRIEND_STATUS_CHANGED; accountId: string; onlineStatus: import("./types.js").PlayerOnlineStatus }
+  | { type: ServerMessageType.DM_RECEIVED; message: import("./types.js").DirectMessage }
+  | { type: ServerMessageType.DM_HISTORY; messages: import("./types.js").DirectMessage[]; total: number }
+  | { type: ServerMessageType.MATCH_INVITE_RECEIVED; fromUsername: string; roomId: string }
+  // Season
+  | { type: ServerMessageType.SEASON_INFO; season: import("./types.js").Season }
+  | { type: ServerMessageType.SEASON_PROGRESS; progress: import("./types.js").PlayerSeasonProgress }
+  | { type: ServerMessageType.SEASON_REWARD_CLAIMED; tier: number; reward: import("./types.js").RewardItem }
+  | { type: ServerMessageType.SEASON_XP_GAINED; amount: number; totalXp: number; newLevel: number; source: string }
+  // Achievements
+  | { type: ServerMessageType.ACHIEVEMENTS_LIST; achievements: import("./types.js").Achievement[] }
+  | { type: ServerMessageType.PLAYER_ACHIEVEMENTS; achievements: import("./types.js").PlayerAchievement[] }
+  | { type: ServerMessageType.ACHIEVEMENT_UNLOCKED; achievement: import("./types.js").Achievement; unlockedAt: string }
+  // Notifications
+  | { type: ServerMessageType.NOTIFICATIONS; notifications: import("./types.js").GameNotification[]; total: number; unreadCount: number }
+  | { type: ServerMessageType.NOTIFICATION_NEW; notification: import("./types.js").GameNotification }
+  // Cluster
+  | { type: ServerMessageType.CLUSTER_STATUS; status: import("./types.js").ClusterStatus };

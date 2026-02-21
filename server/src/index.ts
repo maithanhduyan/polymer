@@ -6,6 +6,8 @@ import {
   ClientMessageType,
   GameMode,
   ServerMessageType,
+  MatchmakingRegion,
+  QueueStatus,
 } from "@polymer/shared";
 import { SERVER_CONFIG } from "./config.js";
 import { RoomManager } from "./room/RoomManager.js";
@@ -14,8 +16,71 @@ import { sendMessage } from "./networking/StateSyncer.js";
 import { registerAccount, loginAccount, validateSession, logout } from "./auth/AuthSystem.js";
 import { checkRateLimit, validateCommand, cleanupPlayer } from "./auth/AntiCheat.js";
 import { getDatabase } from "./db/Database.js";
+import { getMatchmakingQueue } from "./matchmaking/MatchmakingQueue.js";
+import { getSeasonManager } from "./season/SeasonManager.js";
+import { getAchievementManager } from "./social/AchievementManager.js";
+import { getSocialManager } from "./social/SocialManager.js";
+import { getNotificationManager } from "./social/NotificationManager.js";
 
 const roomManager = new RoomManager();
+const matchmaking = getMatchmakingQueue();
+const season = getSeasonManager();
+const achievements = getAchievementManager();
+const social = getSocialManager();
+const notifications = getNotificationManager();
+
+// ── Wire matchmaking callbacks ──
+matchmaking.start(
+  (match) => {
+    try {
+      const room = roomManager.createRoom(match.gameMode);
+      for (const player of match.players) {
+        const cb = connectedSockets.get(player.accountId);
+        if (cb) {
+          sendMessage(cb, {
+            type: ServerMessageType.QUEUE_MATCHED,
+            roomId: room.id,
+            region: match.region,
+            serverHost: `${SERVER_CONFIG.HOST}:${SERVER_CONFIG.PORT}`,
+          });
+          notifications.notifyMatchFound(player.accountId, match.gameMode);
+        }
+      }
+    } catch (e) {
+      console.error("[Matchmaking] Failed to create room for match:", e);
+    }
+  },
+  (accountId, update) => {
+    const ws = connectedSockets.get(accountId);
+    if (ws) {
+      sendMessage(ws, { type: ServerMessageType.QUEUE_UPDATE, update });
+    }
+  },
+);
+
+// Track connected sockets by accountId for push notifications
+const connectedSockets = new Map<string, import("bun").ServerWebSocket<SocketData>>();
+
+// Helper to push notification to connected player
+function pushNotification(accountId: string, notification: import("@polymer/shared").GameNotification): void {
+  const ws = connectedSockets.get(accountId);
+  if (ws) {
+    sendMessage(ws, { type: ServerMessageType.NOTIFICATION_NEW, notification });
+  }
+}
+
+// Override social manager callbacks to use push
+social.setCallbacks(
+  (accountId, status) => {
+    const ws = connectedSockets.get(accountId);
+    if (ws) {
+      sendMessage(ws, { type: ServerMessageType.FRIEND_STATUS_CHANGED, accountId, onlineStatus: status });
+    }
+  },
+  (accountId, notification) => {
+    pushNotification(accountId, notification);
+  },
+);
 
 const server = Bun.serve<SocketData>({
   port: SERVER_CONFIG.PORT,
@@ -96,6 +161,26 @@ const server = Bun.serve<SocketData>({
       return getDatabase().getMatchHistory(accountId, page, pageSize).then((data) => Response.json(data));
     }
 
+    // Season REST API
+    if (url.pathname === "/api/season") {
+      return Response.json(season.getSeason());
+    }
+
+    // Achievements REST API
+    if (url.pathname === "/api/achievements") {
+      return Response.json(achievements.getAllAchievements());
+    }
+
+    // Queue stats REST API
+    if (url.pathname === "/api/queue/stats") {
+      return Response.json(matchmaking.getStats());
+    }
+
+    // Social stats REST API
+    if (url.pathname === "/api/social/stats") {
+      return Response.json(social.getStats());
+    }
+
     // WebSocket upgrade
     if (url.pathname === "/ws") {
       const success = server.upgrade(req, {
@@ -119,7 +204,7 @@ const server = Bun.serve<SocketData>({
       console.log("[WS] Client connected");
     },
 
-    message(ws, raw) {
+    async message(ws, raw) {
       const msg = parseClientMessage(raw as string);
       if (!msg) return;
 
@@ -131,6 +216,10 @@ const server = Bun.serve<SocketData>({
               ws.data.accountId = result.data.account.id;
               ws.data.authToken = result.data.token;
               ws.data.username = result.data.account.username;
+              // Track socket and social
+              connectedSockets.set(result.data.account.id, ws);
+              social.registerUser(result.data.account.id, result.data.account.username, result.data.account.displayName, 1000);
+              social.setOnline(result.data.account.id);
               sendMessage(ws, {
                 type: ServerMessageType.AUTH_SUCCESS,
                 token: result.data.token,
@@ -151,6 +240,10 @@ const server = Bun.serve<SocketData>({
               ws.data.accountId = result.data.account.id;
               ws.data.authToken = result.data.token;
               ws.data.username = result.data.account.username;
+              // Track socket and social
+              connectedSockets.set(result.data.account.id, ws);
+              social.registerUser(result.data.account.id, result.data.account.username, result.data.account.displayName, 1000);
+              social.setOnline(result.data.account.id);
               sendMessage(ws, {
                 type: ServerMessageType.AUTH_SUCCESS,
                 token: result.data.token,
@@ -171,6 +264,10 @@ const server = Bun.serve<SocketData>({
               ws.data.accountId = result.data.accountId;
               ws.data.authToken = msg.token;
               ws.data.username = result.data.account.username;
+              // Track socket and social
+              connectedSockets.set(result.data.accountId, ws);
+              social.registerUser(result.data.accountId, result.data.account.username, result.data.account.displayName, 1000);
+              social.setOnline(result.data.accountId);
               sendMessage(ws, {
                 type: ServerMessageType.AUTH_SUCCESS,
                 token: msg.token,
@@ -234,6 +331,193 @@ const server = Bun.serve<SocketData>({
               total: data.total,
               page: msg.page,
             });
+          });
+          return;
+        }
+
+        // ── Matchmaking ──
+        case ClientMessageType.QUEUE_JOIN: {
+          if (!ws.data.accountId) {
+            sendMessage(ws, { type: ServerMessageType.QUEUE_ERROR, message: "Not authenticated" });
+            return;
+          }
+          const acctProfile = await getDatabase().getProfile(ws.data.accountId);
+          matchmaking.enqueue({
+            accountId: ws.data.accountId,
+            username: ws.data.username ?? "Player",
+            elo: acctProfile?.rank?.elo ?? 1000,
+            gameMode: msg.gameMode,
+            region: msg.region ?? MatchmakingRegion.AUTO,
+            queuedAt: Date.now(),
+            eloRange: 200,
+          });
+          social.setInQueue(ws.data.accountId);
+          sendMessage(ws, {
+            type: ServerMessageType.QUEUE_UPDATE,
+            update: {
+              status: QueueStatus.QUEUED,
+              position: 0,
+              estimatedWaitSeconds: 30,
+              playersInQueue: matchmaking.getStats().currentQueueSize,
+            },
+          });
+          return;
+        }
+        case ClientMessageType.QUEUE_LEAVE: {
+          if (ws.data.accountId) {
+            matchmaking.dequeue(ws.data.accountId);
+            social.setOnline(ws.data.accountId);
+          }
+          return;
+        }
+
+        // ── Social / Friends ──
+        case ClientMessageType.FRIEND_ADD: {
+          if (!ws.data.accountId) {
+            sendMessage(ws, { type: ServerMessageType.ERROR, message: "Not authenticated" });
+            return;
+          }
+          const addResult = social.sendFriendRequest(ws.data.accountId, msg.targetUsername);
+          if (!addResult.success) {
+            sendMessage(ws, { type: ServerMessageType.ERROR, message: addResult.error ?? "Failed" });
+          } else if (addResult.request) {
+            // Notify target if they're online
+            const targetWs = connectedSockets.get(addResult.request.toAccountId);
+            if (targetWs) {
+              sendMessage(targetWs, { type: ServerMessageType.FRIEND_REQUEST_RECEIVED, from: addResult.request });
+            }
+          }
+          return;
+        }
+        case ClientMessageType.FRIEND_ACCEPT: {
+          if (!ws.data.accountId) return;
+          const acceptRes = social.acceptFriendRequest(ws.data.accountId, msg.fromAccountId);
+          if (!acceptRes.success) {
+            sendMessage(ws, { type: ServerMessageType.ERROR, message: acceptRes.error ?? "Failed" });
+          }
+          // Refresh friend list for both
+          const myList = social.getFriendList(ws.data.accountId);
+          sendMessage(ws, { type: ServerMessageType.FRIEND_LIST_RESULT, friends: myList.friends, pendingRequests: myList.pendingRequests });
+          return;
+        }
+        case ClientMessageType.FRIEND_REMOVE: {
+          if (!ws.data.accountId) return;
+          social.removeFriend(ws.data.accountId, msg.targetAccountId);
+          return;
+        }
+        case ClientMessageType.FRIEND_BLOCK: {
+          if (!ws.data.accountId) return;
+          social.blockPlayer(ws.data.accountId, msg.targetAccountId);
+          return;
+        }
+        case ClientMessageType.FRIEND_LIST: {
+          if (!ws.data.accountId) return;
+          const list = social.getFriendList(ws.data.accountId);
+          sendMessage(ws, { type: ServerMessageType.FRIEND_LIST_RESULT, friends: list.friends, pendingRequests: list.pendingRequests });
+          return;
+        }
+        case ClientMessageType.SEND_DM: {
+          if (!ws.data.accountId) return;
+          const dmResult = social.sendDM(ws.data.accountId, msg.toAccountId, msg.message);
+          if (dmResult.success && dmResult.dm) {
+            // Push DM to recipient if online
+            const recipientWs = connectedSockets.get(msg.toAccountId);
+            if (recipientWs) {
+              sendMessage(recipientWs, { type: ServerMessageType.DM_RECEIVED, message: dmResult.dm });
+            }
+          } else {
+            sendMessage(ws, { type: ServerMessageType.ERROR, message: dmResult.error ?? "Failed" });
+          }
+          return;
+        }
+        case ClientMessageType.GET_DMS: {
+          if (!ws.data.accountId) return;
+          const dms = social.getDMHistory(ws.data.accountId, msg.withAccountId, msg.page);
+          sendMessage(ws, { type: ServerMessageType.DM_HISTORY, messages: dms.messages, total: dms.total });
+          return;
+        }
+        case ClientMessageType.INVITE_TO_MATCH: {
+          if (!ws.data.accountId) return;
+          social.sendMatchInvite(ws.data.accountId, msg.targetAccountId, msg.roomId);
+          const inviterName = ws.data.username ?? "Someone";
+          const targetWs = connectedSockets.get(msg.targetAccountId);
+          if (targetWs) {
+            sendMessage(targetWs, { type: ServerMessageType.MATCH_INVITE_RECEIVED, fromUsername: inviterName, roomId: msg.roomId });
+          }
+          return;
+        }
+
+        // ── Season / Battle Pass ──
+        case ClientMessageType.GET_SEASON: {
+          const currentSeason = season.getSeason();
+          sendMessage(ws, { type: ServerMessageType.SEASON_INFO, season: currentSeason });
+          return;
+        }
+        case ClientMessageType.GET_SEASON_PROGRESS: {
+          if (!ws.data.accountId) return;
+          const progress = season.getPlayerProgress(ws.data.accountId);
+          sendMessage(ws, { type: ServerMessageType.SEASON_PROGRESS, progress });
+          return;
+        }
+        case ClientMessageType.CLAIM_REWARD: {
+          if (!ws.data.accountId) return;
+          const claimResult = season.claimReward(ws.data.accountId, msg.tier);
+          if (claimResult) {
+            sendMessage(ws, { type: ServerMessageType.SEASON_REWARD_CLAIMED, tier: msg.tier, reward: claimResult });
+          } else {
+            sendMessage(ws, { type: ServerMessageType.ERROR, message: "Cannot claim reward" });
+          }
+          return;
+        }
+        case ClientMessageType.BUY_BATTLE_PASS: {
+          if (!ws.data.accountId) return;
+          season.activateBattlePass(ws.data.accountId);
+          const bpProgress = season.getPlayerProgress(ws.data.accountId);
+          sendMessage(ws, { type: ServerMessageType.SEASON_PROGRESS, progress: bpProgress });
+          return;
+        }
+
+        // ── Achievements ──
+        case ClientMessageType.GET_ACHIEVEMENTS: {
+          sendMessage(ws, { type: ServerMessageType.ACHIEVEMENTS_LIST, achievements: achievements.getAllAchievements() });
+          return;
+        }
+        case ClientMessageType.GET_MY_ACHIEVEMENTS: {
+          if (!ws.data.accountId) return;
+          const myAchievements = achievements.getPlayerAchievements(ws.data.accountId);
+          sendMessage(ws, { type: ServerMessageType.PLAYER_ACHIEVEMENTS, achievements: myAchievements });
+          return;
+        }
+
+        // ── Notifications ──
+        case ClientMessageType.GET_NOTIFICATIONS: {
+          if (!ws.data.accountId) return;
+          const notifs = notifications.getNotifications(ws.data.accountId);
+          const unread = notifications.getUnreadCount(ws.data.accountId);
+          sendMessage(ws, { type: ServerMessageType.NOTIFICATIONS, notifications: notifs, total: notifs.length, unreadCount: unread });
+          return;
+        }
+        case ClientMessageType.MARK_NOTIFICATION_READ: {
+          if (!ws.data.accountId) return;
+          notifications.markRead(ws.data.accountId, msg.notificationId);
+          return;
+        }
+
+        // ── Cluster Status ──
+        case ClientMessageType.GET_CLUSTER_STATUS: {
+          const roomList = roomManager.getRoomList();
+          const totalPlayers = roomList.reduce((acc, r) => acc + r.players, 0);
+          sendMessage(ws, {
+            type: ServerMessageType.CLUSTER_STATUS,
+            status: {
+              totalNodes: 1,
+              totalRooms: roomList.length,
+              totalPlayers,
+              totalPlayersInQueue: matchmaking.getStats().currentQueueSize,
+              regions: {
+                local: { nodes: 1, players: totalPlayers, rooms: roomList.length },
+              },
+            },
           });
           return;
         }
@@ -364,6 +648,13 @@ const server = Bun.serve<SocketData>({
     close(ws) {
       console.log("[WS] Client disconnected");
       cleanupPlayer(ws.data.playerId);
+      // Clean up social state
+      if (ws.data.accountId) {
+        social.setOffline(ws.data.accountId);
+        matchmaking.dequeue(ws.data.accountId);
+        connectedSockets.delete(ws.data.accountId);
+        notifications.unregisterPushCallback(ws.data.accountId);
+      }
       if (ws.data.roomId) {
         const room = roomManager.getRoom(ws.data.roomId);
         if (room) {
