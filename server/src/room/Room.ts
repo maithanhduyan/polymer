@@ -592,6 +592,41 @@ export class Room {
         }
         break;
 
+      case ClientMessageType.REFINE:
+        if (this.gameState) {
+          // Player must have an HQ at Tier 2+ to refine
+          let hqTier = 0;
+          for (const b of this.gameState.buildings.values()) {
+            if (b.ownerId === playerId && b.type === BuildingType.HQ) {
+              hqTier = b.tier ?? 1;
+              break;
+            }
+          }
+          if (hqTier < 2) {
+            if (player.ws) {
+              sendMessage(player.ws, { type: ServerMessageType.ERROR, message: "HQ Tier 2 required to refine Electric" });
+            }
+            break;
+          }
+          const plasticToSpend = Math.max(0, Math.floor(msg.amount ?? 0));
+          if (plasticToSpend <= 0) break;
+          const availPlastic = player.resources.plastic;
+          const actualSpend = Math.min(plasticToSpend, availPlastic);
+          if (actualSpend <= 0) break;
+          const electricGain = Math.floor(actualSpend * BALANCE.ELECTRIC_REFINE_RATIO);
+          if (electricGain <= 0) break;
+          player.resources.plastic -= actualSpend;
+          player.resources.electric += electricGain;
+          // Broadcast updated resources
+          this.broadcastAll({
+            type: ServerMessageType.RESOURCE_UPDATE,
+            playerId,
+            plastic: player.resources.plastic,
+            electric: player.resources.electric,
+          });
+        }
+        break;
+
       case ClientMessageType.ALLY:
         if (this.gameState && this.diplomacy) {
           const evt = this.diplomacy.requestAlliance(

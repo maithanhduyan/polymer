@@ -41,6 +41,7 @@ export enum ClientMessageType {
   SUPER_WEAPON = "super_weapon",
   DISTRESS_SIGNAL = "distress_signal",
   TUNNEL_MOVE = "tunnel_move",
+  REFINE = "refine",
   SET_GAME_MODE = "set_game_mode",
   SPECTATE = "spectate",
   RECONNECT = "reconnect",
@@ -85,6 +86,7 @@ export type ClientMessage =
     }
   | { type: ClientMessageType.DISTRESS_SIGNAL }
   | { type: ClientMessageType.TUNNEL_MOVE; unitIds: number[]; fromBunkerId: number; toBunkerId: number }
+  | { type: ClientMessageType.REFINE; amount: number }
   | { type: ClientMessageType.SET_GAME_MODE; gameMode: GameMode }
   | { type: ClientMessageType.SPECTATE; roomId: string; playerName: string }
   | { type: ClientMessageType.RECONNECT; roomId: string; token: string }

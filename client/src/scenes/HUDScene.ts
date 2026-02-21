@@ -147,6 +147,14 @@ export class HUDScene extends Phaser.Scene {
   private upgradeCostText!: Phaser.GameObjects.Text;
   private upgradeBtn!: Phaser.GameObjects.Text;
 
+  // Refine panel (inside upgrade panel)
+  private refineSeparator!: Phaser.GameObjects.Graphics;
+  private refineLabel!: Phaser.GameObjects.Text;
+  private refineInfoText!: Phaser.GameObjects.Text;
+  private refineBtn!: Phaser.GameObjects.Text;
+  private refineBtnSmall!: Phaser.GameObjects.Text;
+  private upgradePanelBg!: Phaser.GameObjects.Graphics;
+
   // Phase 3: Event notification
   private eventToast!: Phaser.GameObjects.Text;
   private eventToastTimer?: Phaser.Time.TimerEvent;
@@ -190,10 +198,12 @@ export class HUDScene extends Phaser.Scene {
   /** Build order steps for new player guidance (tier 1-2) */
   private static readonly BUILD_GUIDE_STEPS = [
     { key: "processor", label: "① Build a Processor [Q]", desc: "Collect resources! Place near garbage dumps." },
-    { key: "scavenger", label: "② Train Scavengers [Shift+1]", desc: "Send them to garbage dumps to gather plastic." },
+    { key: "scavenger", label: "② Train Scavengers [Shift+1]", desc: "Send them to garbage dumps to gather Plastic 🟡." },
     { key: "barracks", label: "③ Build Barracks [W]", desc: "Train combat units to defend your base." },
     { key: "grunt", label: "④ Train Grunts [Shift+2]", desc: "Your first combat units. Attack or defend!" },
-    { key: "done", label: "✓ You're on your own now!", desc: "Upgrade HQ, build more, and conquer!" },
+    { key: "upgrade_hq", label: "⑤ Upgrade HQ to Tier 2", desc: "Click your HQ → Upgrade. Unlocks Electric ⚡ refining!" },
+    { key: "refine", label: "⑥ Refine Electric ⚡", desc: "Click HQ → Refine: Convert Plastic 🟡 into Electric ⚡." },
+    { key: "done", label: "✓ You're on your own now!", desc: "Build more, refine Electric, and conquer!" },
   ];
 
   constructor() {
@@ -1106,7 +1116,7 @@ export class HUDScene extends Phaser.Scene {
     this.selectionPanel?.setPosition(w / 2 - 100, h - 45);
     this.buildModeLabel?.setPosition(w / 2, 60);
     this.minimap?.setPosition(w - 172, 46);
-    this.upgradePanel?.setPosition(w / 2 - 120, h - 90);
+    this.upgradePanel?.setPosition(w / 2 - 140, h - 170);
     this.diplomacyPanel?.setPosition(8, h / 2 - 120);
     this.superWeaponPanel?.setPosition(w / 2 - 160, 40);
     this.guidePanel?.setPosition(w / 2 - 160, 100);
@@ -1171,6 +1181,7 @@ export class HUDScene extends Phaser.Scene {
     const pid = this.receiver.playerId;
     let hasProcessor = false;
     let hasBarracks = false;
+    let hqTier = 1;
     let scavengerCount = 0;
     let gruntCount = 0;
 
@@ -1178,6 +1189,7 @@ export class HUDScene extends Phaser.Scene {
       if (b.ownerId !== pid) continue;
       if (b.type === BuildingType.RESOURCE_PROCESSOR && !b.isConstructing) hasProcessor = true;
       if (b.type === BuildingType.BARRACKS && !b.isConstructing) hasBarracks = true;
+      if (b.type === BuildingType.HQ) hqTier = b.tier ?? 1;
     }
     for (const u of this.receiver.units.values()) {
       if (u.ownerId !== pid) continue;
@@ -1189,7 +1201,9 @@ export class HUDScene extends Phaser.Scene {
     if (scavengerCount < 4) return 1; // Step 2: Train Scavengers (need at least 4)
     if (!hasBarracks) return 2; // Step 3: Build Barracks
     if (gruntCount < 2) return 3; // Step 4: Train Grunts
-    return 4; // Done — free play
+    if (hqTier < 2) return 4; // Step 5: Upgrade HQ to Tier 2
+    if (this.receiver.electric < 150) return 5; // Step 6: Refine Electric (until they have some)
+    return 6; // Done — free play
   }
 
   private updateBuildGuide(): void {
@@ -1243,18 +1257,16 @@ export class HUDScene extends Phaser.Scene {
   // ══════════════════════════════════════════════════════════
 
   private createUpgradePanel(w: number, h: number): void {
-    this.upgradePanel = this.add.container(w / 2 - 120, h - 90);
+    this.upgradePanel = this.add.container(w / 2 - 140, h - 170);
     this.upgradePanel.setScrollFactor(0).setDepth(1000).setVisible(false);
 
-    const bg = this.add.graphics();
-    bg.fillStyle(0x0a0a0a, 0.9);
-    bg.fillRect(0, 0, 240, 80);
-    bg.lineStyle(1, 0xffaa00, 0.5);
-    bg.strokeRect(0, 0, 240, 80);
-    this.upgradePanel.add(bg);
+    // Background — dynamically resized in updateUpgradePanel
+    this.upgradePanelBg = this.add.graphics();
+    this.upgradePanel.add(this.upgradePanelBg);
 
+    // ── Upgrade Section ──
     this.upgradeTierText = this.add
-      .text(120, 10, "HQ Tier 1 / 3", {
+      .text(140, 10, "HQ Tier 1 / 3", {
         fontSize: "13px",
         fontFamily: "monospace",
         color: "#ffaa00",
@@ -1264,7 +1276,7 @@ export class HUDScene extends Phaser.Scene {
     this.upgradePanel.add(this.upgradeTierText);
 
     this.upgradeCostText = this.add
-      .text(120, 30, "", {
+      .text(140, 30, "", {
         fontSize: "11px",
         fontFamily: "monospace",
         color: "#888888",
@@ -1273,7 +1285,7 @@ export class HUDScene extends Phaser.Scene {
     this.upgradePanel.add(this.upgradeCostText);
 
     this.upgradeBtn = this.add
-      .text(120, 55, "[ UPGRADE HQ ]", {
+      .text(140, 55, "[ UPGRADE HQ ]", {
         fontSize: "14px",
         fontFamily: "monospace",
         color: "#ffaa00",
@@ -1287,6 +1299,63 @@ export class HUDScene extends Phaser.Scene {
     this.upgradeBtn.on("pointerover", () => this.upgradeBtn.setColor("#ffdd44"));
     this.upgradeBtn.on("pointerout", () => this.upgradeBtn.setColor("#ffaa00"));
     this.upgradeBtn.on("pointerdown", () => this.onUpgradeHQ());
+
+    // ── Refine Section (separator + refine controls) ──
+    this.refineSeparator = this.add.graphics();
+    this.upgradePanel.add(this.refineSeparator);
+
+    this.refineLabel = this.add
+      .text(140, 88, "⚡ REFINE ELECTRIC", {
+        fontSize: "12px",
+        fontFamily: "monospace",
+        color: "#44ccff",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5, 0);
+    this.upgradePanel.add(this.refineLabel);
+
+    this.refineInfoText = this.add
+      .text(140, 106, "2🟡 → 1⚡", {
+        fontSize: "11px",
+        fontFamily: "monospace",
+        color: "#778899",
+      })
+      .setOrigin(0.5, 0);
+    this.upgradePanel.add(this.refineInfoText);
+
+    // Refine 100 plastic button
+    this.refineBtn = this.add
+      .text(80, 128, "[ REFINE 100🟡 ]", {
+        fontSize: "12px",
+        fontFamily: "monospace",
+        color: "#44ccff",
+        backgroundColor: "#0a1a1a",
+        padding: { x: 8, y: 3 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    this.upgradePanel.add(this.refineBtn);
+
+    this.refineBtn.on("pointerover", () => this.refineBtn.setColor("#77eeff"));
+    this.refineBtn.on("pointerout", () => this.refineBtn.setColor("#44ccff"));
+    this.refineBtn.on("pointerdown", () => this.onRefine(100));
+
+    // Refine ALL button
+    this.refineBtnSmall = this.add
+      .text(200, 128, "[ REFINE ALL ]", {
+        fontSize: "12px",
+        fontFamily: "monospace",
+        color: "#44ccff",
+        backgroundColor: "#0a1a1a",
+        padding: { x: 8, y: 3 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    this.upgradePanel.add(this.refineBtnSmall);
+
+    this.refineBtnSmall.on("pointerover", () => this.refineBtnSmall.setColor("#77eeff"));
+    this.refineBtnSmall.on("pointerout", () => this.refineBtnSmall.setColor("#44ccff"));
+    this.refineBtnSmall.on("pointerdown", () => this.onRefine(-1)); // -1 = all
   }
 
   private updateUpgradePanel(): void {
@@ -1327,7 +1396,57 @@ export class HUDScene extends Phaser.Scene {
       this.upgradeBtn.setAlpha(canAfford ? 1 : 0.4);
     }
 
+    // ── Refine section: visible when HQ Tier >= 2 ──
+    const showRefine = tier >= 2;
+    this.refineSeparator.setVisible(showRefine);
+    this.refineLabel.setVisible(showRefine);
+    this.refineInfoText.setVisible(showRefine);
+    this.refineBtn.setVisible(showRefine);
+    this.refineBtnSmall.setVisible(showRefine);
+
+    if (showRefine) {
+      const ratio = BALANCE.ELECTRIC_REFINE_RATIO;
+      const plasticNeeded = Math.ceil(1 / ratio); // how many plastic per 1 electric
+      this.refineInfoText.setText(`${plasticNeeded}🟡 → 1⚡  |  You have: ${this.receiver.plastic}🟡`);
+
+      // Can afford 100 plastic refine?
+      const canRefine100 = this.receiver.plastic >= 100;
+      this.refineBtn.setAlpha(canRefine100 ? 1 : 0.4);
+
+      const canRefineAny = this.receiver.plastic >= plasticNeeded;
+      this.refineBtnSmall.setAlpha(canRefineAny ? 1 : 0.4);
+    }
+
+    // Redraw background based on whether refine section is visible
+    this.upgradePanelBg.clear();
+    const panelW = 280;
+    const panelH = showRefine ? 155 : 80;
+    this.upgradePanelBg.fillStyle(0x0a0a0a, 0.92);
+    this.upgradePanelBg.fillRoundedRect(0, 0, panelW, panelH, 6);
+    this.upgradePanelBg.lineStyle(1, 0xffaa00, 0.5);
+    this.upgradePanelBg.strokeRoundedRect(0, 0, panelW, panelH, 6);
+
+    if (showRefine) {
+      // Draw separator line between upgrade and refine sections
+      this.refineSeparator.clear();
+      this.refineSeparator.lineStyle(1, 0x44ccff, 0.3);
+      this.refineSeparator.lineBetween(10, 78, panelW - 10, 78);
+    }
+
     this.upgradePanel.setVisible(true);
+  }
+
+  private onRefine(amount: number): void {
+    if (!this.sender || !this.receiver) return;
+    const plasticNeeded = Math.ceil(1 / BALANCE.ELECTRIC_REFINE_RATIO);
+    if (amount === -1) {
+      // Refine ALL — send all available plastic
+      if (this.receiver.plastic < plasticNeeded) return;
+      this.sender.refineResources(this.receiver.plastic);
+    } else {
+      if (this.receiver.plastic < amount) return;
+      this.sender.refineResources(amount);
+    }
   }
 
   private onUpgradeHQ(): void {

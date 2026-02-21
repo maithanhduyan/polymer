@@ -79,6 +79,10 @@ export class CommandSender {
     this.socket.send({ type: ClientMessageType.TUNNEL_MOVE, unitIds, fromBunkerId, toBunkerId });
   }
 
+  refineResources(amount: number): void {
+    this.socket.send({ type: ClientMessageType.REFINE, amount });
+  }
+
   setGameMode(gameMode: GameMode): void {
     this.socket.send({ type: ClientMessageType.SET_GAME_MODE, gameMode });
   }
