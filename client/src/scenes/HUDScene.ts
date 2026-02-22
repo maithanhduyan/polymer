@@ -10,6 +10,7 @@ import type { CommandSender } from "../networking/CommandSender.js";
 import type { GameScene } from "./GameScene.js";
 import { Minimap } from "../rendering/Minimap.js";
 import { sfx } from "../audio/SFXManager.js";
+import { t, type TranslationSet } from "../i18n/index.js";
 
 interface HUDData {
   receiver?: StateReceiver;
@@ -22,72 +23,72 @@ interface HUDData {
 // ── Building definitions for menu ──
 interface BuildingDef {
   type: BuildingType;
-  label: string;
+  labelKey: keyof TranslationSet;
   costPlastic: number;
   costElectric: number;
   hotkey: string;
-  description: string;
-  requires: string;
-  unlocks: string;
+  descKey: keyof TranslationSet;
+  requiresKey: keyof TranslationSet;
+  unlocksKey: keyof TranslationSet;
 }
 
 const BUILDINGS: BuildingDef[] = [
   {
     type: BuildingType.RESOURCE_PROCESSOR,
-    label: "Processor",
+    labelKey: "bld_processor",
     costPlastic: BALANCE.PROCESSOR_COST_PLASTIC,
     costElectric: BALANCE.PROCESSOR_COST_ELECTRIC,
     hotkey: "Q",
-    description: "Generates Plastic over time.\nPlace near garbage dumps\nfor scavenger delivery.",
-    requires: "HQ (Tier 1)",
-    unlocks: "Plastic income",
+    descKey: "bld_processor_desc",
+    requiresKey: "requires_hq1",
+    unlocksKey: "unlocks_plastic",
   },
   {
     type: BuildingType.BARRACKS,
-    label: "Barracks",
+    labelKey: "bld_barracks",
     costPlastic: BALANCE.BARRACKS_COST_PLASTIC,
     costElectric: BALANCE.BARRACKS_COST_ELECTRIC,
     hotkey: "W",
-    description: "Trains infantry combat units:\nGrunt, Sharpshooter,\nSuicide Bomber.",
-    requires: "HQ (Tier 1)",
-    unlocks: "Infantry units",
+    descKey: "bld_barracks_desc",
+    requiresKey: "requires_hq1",
+    unlocksKey: "unlocks_infantry",
   },
   {
     type: BuildingType.VEHICLE_FACTORY,
-    label: "Vehicle Fac.",
+    labelKey: "bld_vehicle_factory",
     costPlastic: BALANCE.VEHICLE_FACTORY_COST_PLASTIC,
     costElectric: BALANCE.VEHICLE_FACTORY_COST_ELECTRIC,
     hotkey: "E",
-    description: "Produces heavy vehicles:\nBulldozer, Sprayer,\nRecycler Drone.",
-    requires: "HQ (Tier 2)",
-    unlocks: "Vehicle units",
+    descKey: "bld_vehicle_factory_desc",
+    requiresKey: "requires_hq2",
+    unlocksKey: "unlocks_vehicles",
   },
   {
     type: BuildingType.TOWER_TURRET,
-    label: "Tower",
+    labelKey: "bld_tower",
     costPlastic: BALANCE.TOWER_TURRET_COST_PLASTIC,
     costElectric: BALANCE.TOWER_TURRET_COST_ELECTRIC,
     hotkey: "R",
-    description: "Auto-attacks enemies in range.\nLong range, moderate DPS.\nGreat for base defense.",
-    requires: "HQ (Tier 1)",
-    unlocks: "Area defense",
+    descKey: "bld_tower_desc",
+    requiresKey: "requires_hq1",
+    unlocksKey: "unlocks_defense",
   },
   {
     type: BuildingType.BUNKER_TURRET,
-    label: "Bunker",
+    labelKey: "bld_bunker",
     costPlastic: BALANCE.BUNKER_TURRET_COST_PLASTIC,
     costElectric: BALANCE.BUNKER_TURRET_COST_ELECTRIC,
     hotkey: "T",
-    description: "Underground turret, high DPS.\nShort range. Can tunnel\nunits between bunkers.",
-    requires: "HQ (Tier 2)",
-    unlocks: "Tunnel network",
+    descKey: "bld_bunker_desc",
+    requiresKey: "requires_hq2",
+    unlocksKey: "unlocks_tunnel",
   },
 ];
 
 // ── Unit definitions for training menu ──
 interface UnitDef {
   type: UnitType;
-  label: string;
+  labelKey: keyof TranslationSet;
   costPlastic: number;
   costElectric: number;
   from: "hq" | "barracks" | "vehicle_factory";
@@ -95,13 +96,13 @@ interface UnitDef {
 }
 
 const UNITS: UnitDef[] = [
-  { type: UnitType.SCAVENGER, label: "Scavenger", costPlastic: 30, costElectric: 0, from: "hq", hotkey: "1" },
-  { type: UnitType.GRUNT, label: "Grunt", costPlastic: 50, costElectric: 0, from: "barracks", hotkey: "2" },
-  { type: UnitType.SHARPSHOOTER, label: "Sharpshooter", costPlastic: 80, costElectric: 20, from: "barracks", hotkey: "3" },
-  { type: UnitType.SUICIDE_BOMBER, label: "Bomber", costPlastic: 30, costElectric: 30, from: "barracks", hotkey: "4" },
-  { type: UnitType.PLASTIC_BULLDOZER, label: "Bulldozer", costPlastic: 200, costElectric: 100, from: "vehicle_factory", hotkey: "5" },
-  { type: UnitType.HOT_PLASTIC_SPRAYER, label: "Sprayer", costPlastic: 150, costElectric: 150, from: "vehicle_factory", hotkey: "6" },
-  { type: UnitType.RECYCLER_DRONE, label: "Recycler", costPlastic: 100, costElectric: 50, from: "vehicle_factory", hotkey: "7" },
+  { type: UnitType.SCAVENGER, labelKey: "unit_scavenger", costPlastic: 30, costElectric: 0, from: "hq", hotkey: "1" },
+  { type: UnitType.GRUNT, labelKey: "unit_grunt", costPlastic: 50, costElectric: 0, from: "barracks", hotkey: "2" },
+  { type: UnitType.SHARPSHOOTER, labelKey: "unit_sharpshooter", costPlastic: 80, costElectric: 20, from: "barracks", hotkey: "3" },
+  { type: UnitType.SUICIDE_BOMBER, labelKey: "unit_bomber", costPlastic: 30, costElectric: 30, from: "barracks", hotkey: "4" },
+  { type: UnitType.PLASTIC_BULLDOZER, labelKey: "unit_bulldozer", costPlastic: 200, costElectric: 100, from: "vehicle_factory", hotkey: "5" },
+  { type: UnitType.HOT_PLASTIC_SPRAYER, labelKey: "unit_sprayer", costPlastic: 150, costElectric: 150, from: "vehicle_factory", hotkey: "6" },
+  { type: UnitType.RECYCLER_DRONE, labelKey: "unit_recycler", costPlastic: 100, costElectric: 50, from: "vehicle_factory", hotkey: "7" },
 ];
 
 export class HUDScene extends Phaser.Scene {
@@ -196,14 +197,14 @@ export class HUDScene extends Phaser.Scene {
   private guideDismissed = false;
 
   /** Build order steps for new player guidance (tier 1-2) */
-  private static readonly BUILD_GUIDE_STEPS = [
-    { key: "processor", label: "① Build a Processor [Q]", desc: "Collect resources! Place near garbage dumps." },
-    { key: "scavenger", label: "② Train Scavengers [Shift+1]", desc: "Send them to garbage dumps to gather Plastic 🟡." },
-    { key: "barracks", label: "③ Build Barracks [W]", desc: "Train combat units to defend your base." },
-    { key: "grunt", label: "④ Train Grunts [Shift+2]", desc: "Your first combat units. Attack or defend!" },
-    { key: "upgrade_hq", label: "⑤ Upgrade HQ to Tier 2", desc: "Click your HQ → Upgrade. Unlocks Electric ⚡ refining!" },
-    { key: "refine", label: "⑥ Refine Electric ⚡", desc: "Click HQ → Refine: Convert Plastic 🟡 into Electric ⚡." },
-    { key: "done", label: "✓ You're on your own now!", desc: "Build more, refine Electric, and conquer!" },
+  private static readonly BUILD_GUIDE_STEPS_KEYS: { key: string; labelKey: keyof import("../i18n/types.js").TranslationSet; descKey: keyof import("../i18n/types.js").TranslationSet }[] = [
+    { key: "processor", labelKey: "guide_step1", descKey: "guide_step1_desc" },
+    { key: "scavenger", labelKey: "guide_step2", descKey: "guide_step2_desc" },
+    { key: "barracks", labelKey: "guide_step3", descKey: "guide_step3_desc" },
+    { key: "grunt", labelKey: "guide_step4", descKey: "guide_step4_desc" },
+    { key: "upgrade_hq", labelKey: "guide_step5", descKey: "guide_step5_desc" },
+    { key: "refine", labelKey: "guide_step6", descKey: "guide_step6_desc" },
+    { key: "done", labelKey: "guide_done", descKey: "guide_done_desc" },
   ];
 
   constructor() {
@@ -321,7 +322,7 @@ export class HUDScene extends Phaser.Scene {
 
     // ── Creative: Day/Night indicator (top bar) ──
     this.dayNightText = this.add
-      .text(530, 8, "☀ Day", {
+      .text(530, 8, t("day"), {
         fontSize: "14px",
         fontFamily: "monospace",
         color: "#ffcc00",
@@ -437,12 +438,12 @@ export class HUDScene extends Phaser.Scene {
       if (this.gameScene.buildMode) {
         this.buildModeLabel.setVisible(true);
         this.buildModeLabel.setText(
-          `🔨 PLACING: ${this.gameScene.buildMode.replace(/_/g, " ").toUpperCase()} — Click to place, ESC/Right-click to cancel`,
+          `${t("placing")} ${this.gameScene.buildMode.replace(/_/g, " ").toUpperCase()} ${t("click_place_cancel")}`,
         );
       } else if (this.gameScene.superWeaponMode) {
         this.buildModeLabel.setVisible(true);
         this.buildModeLabel.setText(
-          `🎯 TARGET: ${this.gameScene.superWeaponMode.replace(/_/g, " ").toUpperCase()} — Click to fire, ESC/Right-click to cancel`,
+          `${t("target")} ${this.gameScene.superWeaponMode.replace(/_/g, " ").toUpperCase()} ${t("click_fire_cancel")}`,
         );
       } else {
         this.buildModeLabel.setVisible(false);
@@ -469,11 +470,11 @@ export class HUDScene extends Phaser.Scene {
     if (this.receiver) {
       const pollution = this.receiver.pollution;
       if (pollution >= BALANCE.POLLUTION_CRITICAL_THRESHOLD) {
-        this.pollutionText.setText("☢ CRITICAL").setColor("#ff0000");
+        this.pollutionText.setText(t("pollution_critical")).setColor("#ff0000");
       } else if (pollution >= BALANCE.POLLUTION_HIGH_THRESHOLD) {
-        this.pollutionText.setText("☢ HIGH").setColor("#ff8800");
+        this.pollutionText.setText(t("pollution_high")).setColor("#ff8800");
       } else if (pollution >= BALANCE.POLLUTION_MEDIUM_THRESHOLD) {
-        this.pollutionText.setText("☢ MEDIUM").setColor("#ffaa44");
+        this.pollutionText.setText(t("pollution_medium")).setColor("#ffaa44");
       } else {
         this.pollutionText.setText("");
       }
@@ -585,7 +586,7 @@ export class HUDScene extends Phaser.Scene {
 
     // Title
     const title = this.add
-      .text(90, 8, "🏗 BUILD", {
+      .text(90, 8, t("build_title"), {
         fontSize: "13px",
         fontFamily: "monospace",
         color: "#00ff00",
@@ -629,7 +630,7 @@ export class HUDScene extends Phaser.Scene {
 
     // Label + cost
     const label = this.add
-      .text(36, 2, `[${def.hotkey}] ${def.label}`, {
+      .text(36, 2, `[${def.hotkey}] ${t(def.labelKey)}`, {
         fontSize: "11px",
         fontFamily: "monospace",
         color: "#cccccc",
@@ -659,7 +660,7 @@ export class HUDScene extends Phaser.Scene {
       iconBg.strokeRect(0, 0, 30, 30);
       label.setColor("#ffffff");
       this.showTooltip(
-        `${def.label}\nCost: ${def.costPlastic} Plastic${def.costElectric > 0 ? `, ${def.costElectric} Electric` : ""}\nHotkey: ${def.hotkey}`,
+        `${t(def.labelKey)}\n${t("cost_label")} ${def.costPlastic} ${t("plastic")}${def.costElectric > 0 ? `, ${def.costElectric} ${t("electric")}` : ""}\n${t("hotkey_label")} ${def.hotkey}`,
       );
     });
 
@@ -711,7 +712,7 @@ export class HUDScene extends Phaser.Scene {
 
     // Title
     const title = this.add
-      .text(90, 8, "⚔ TRAIN", {
+      .text(90, 8, t("train_title"), {
         fontSize: "13px",
         fontFamily: "monospace",
         color: "#00ff00",
@@ -743,7 +744,7 @@ export class HUDScene extends Phaser.Scene {
     const icon = this.add.image(14, 14, def.type).setOrigin(0.5).setScale(1.2);
     btn.add(icon);
 
-    const label = this.add.text(34, 1, `[⇧${def.hotkey}] ${def.label}`, {
+    const label = this.add.text(34, 1, `[⇧${def.hotkey}] ${t(def.labelKey)}`, {
       fontSize: "10px",
       fontFamily: "monospace",
       color: "#cccccc",
@@ -772,7 +773,7 @@ export class HUDScene extends Phaser.Scene {
       label.setColor("#ffffff");
       const stats = BALANCE.UNITS[def.type.toUpperCase() as keyof typeof BALANCE.UNITS];
       this.showTooltip(
-        `${def.label} (${def.from === "barracks" ? "Barracks" : "Vehicle Factory"})\nHP: ${stats.hp}  DPS: ${stats.dps}  Speed: ${stats.speed}\nCost: ${def.costPlastic} Plastic${def.costElectric > 0 ? `, ${def.costElectric} Electric` : ""}\nHotkey: Shift+${def.hotkey}`,
+        `${t(def.labelKey)} (${t(def.from === "barracks" ? "from_barracks" : def.from === "vehicle_factory" ? "from_vehicle_factory" : "from_hq")})\n${t("stat_hp")}: ${stats.hp}  ${t("stat_dps")}: ${stats.dps}  ${t("stat_speed")}: ${stats.speed}\n${t("cost_label")} ${def.costPlastic} ${t("plastic")}${def.costElectric > 0 ? `, ${def.costElectric} ${t("electric")}` : ""}\n${t("hotkey_label")} Shift+${def.hotkey}`,
       );
     });
 
@@ -902,7 +903,7 @@ export class HUDScene extends Phaser.Scene {
     this.buildingInfoModal.add(lockText);
 
     // Title
-    const title = this.add.text(0, -MODAL_H / 2 + 16, def.label.toUpperCase(), {
+    const title = this.add.text(0, -MODAL_H / 2 + 16, t(def.labelKey).toUpperCase(), {
       fontSize: "18px",
       fontFamily: "monospace",
       color: lockColor,
@@ -928,7 +929,7 @@ export class HUDScene extends Phaser.Scene {
     this.buildingInfoModal.add(sep1);
 
     // Description
-    const desc = this.add.text(-MODAL_W / 2 + 20, -MODAL_H / 2 + 54, def.description, {
+    const desc = this.add.text(-MODAL_W / 2 + 20, -MODAL_H / 2 + 54, t(def.descKey), {
       fontSize: "12px",
       fontFamily: "monospace",
       color: "#bbbbbb",
@@ -945,7 +946,7 @@ export class HUDScene extends Phaser.Scene {
     this.buildingInfoModal.add(sep2);
 
     // Cost
-    const costLabel = this.add.text(-MODAL_W / 2 + 20, statsY + 10, "Cost:", {
+    const costLabel = this.add.text(-MODAL_W / 2 + 20, statsY + 10, t("cost_label"), {
       fontSize: "12px", fontFamily: "monospace", color: "#888888",
     });
     this.buildingInfoModal.add(costLabel);
@@ -966,13 +967,13 @@ export class HUDScene extends Phaser.Scene {
       [BuildingType.BUNKER_TURRET]: BALANCE.BUNKER_TURRET_HP,
     };
     const hp = hpMap[def.type] ?? 0;
-    const hpLabel = this.add.text(-MODAL_W / 2 + 20, statsY + 30, `HP: ${hp}`, {
+    const hpLabel = this.add.text(-MODAL_W / 2 + 20, statsY + 30, `${t("hp_label")} ${hp}`, {
       fontSize: "12px", fontFamily: "monospace", color: "#66ff66",
     });
     this.buildingInfoModal.add(hpLabel);
 
     // Hotkey
-    const hotkeyLabel = this.add.text(MODAL_W / 2 - 20, statsY + 30, `Hotkey: [${def.hotkey}]`, {
+    const hotkeyLabel = this.add.text(MODAL_W / 2 - 20, statsY + 30, `${t("hotkey_label")} [${def.hotkey}]`, {
       fontSize: "12px", fontFamily: "monospace", color: "#888888",
     }).setOrigin(1, 0);
     this.buildingInfoModal.add(hotkeyLabel);
@@ -984,25 +985,25 @@ export class HUDScene extends Phaser.Scene {
     sep3.lineBetween(-MODAL_W / 2 + 16, reqY, MODAL_W / 2 - 16, reqY);
     this.buildingInfoModal.add(sep3);
 
-    const reqTitle = this.add.text(-MODAL_W / 2 + 20, reqY + 10, "▸ Requires", {
+    const reqTitle = this.add.text(-MODAL_W / 2 + 20, reqY + 10, t("requires_label"), {
       fontSize: "12px", fontFamily: "monospace", color: "#ccaa44", fontStyle: "bold",
     });
     this.buildingInfoModal.add(reqTitle);
 
     const reqIcon = canBuild ? "✓" : "✗";
     const reqColor = canBuild ? "#44ff44" : "#ff4444";
-    const reqText = this.add.text(-MODAL_W / 2 + 40, reqY + 28, `${reqIcon} ${def.requires}`, {
+    const reqText = this.add.text(-MODAL_W / 2 + 40, reqY + 28, `${reqIcon} ${t(def.requiresKey)}`, {
       fontSize: "12px", fontFamily: "monospace", color: reqColor,
     });
     this.buildingInfoModal.add(reqText);
 
     // Unlocks section
-    const unlockTitle = this.add.text(-MODAL_W / 2 + 20, reqY + 52, "▸ Unlocks", {
+    const unlockTitle = this.add.text(-MODAL_W / 2 + 20, reqY + 52, t("unlocks_label"), {
       fontSize: "12px", fontFamily: "monospace", color: "#44aacc", fontStyle: "bold",
     });
     this.buildingInfoModal.add(unlockTitle);
 
-    const unlockText = this.add.text(-MODAL_W / 2 + 40, reqY + 70, `→ ${def.unlocks}`, {
+    const unlockText = this.add.text(-MODAL_W / 2 + 40, reqY + 70, `→ ${t(def.unlocksKey)}`, {
       fontSize: "12px", fontFamily: "monospace", color: "#88ccee",
     });
     this.buildingInfoModal.add(unlockText);
@@ -1024,7 +1025,7 @@ export class HUDScene extends Phaser.Scene {
     }
     this.buildingInfoModal.add(btnBg);
 
-    const btnLabel = btnEnabled ? "🔨 BUILD" : (canBuild ? "💰 No Funds" : "🔒 Locked");
+    const btnLabel = btnEnabled ? t("build_btn") : (canBuild ? t("no_funds") : t("locked"));
     const btnColor = btnEnabled ? "#44ff44" : "#888888";
     const buildBtn = this.add.text(0, btnY + 18, btnLabel, {
       fontSize: "14px", fontFamily: "monospace", color: btnColor, fontStyle: "bold",
@@ -1266,13 +1267,13 @@ export class HUDScene extends Phaser.Scene {
     if (this.guideDismissed || !this.guidePanel) return;
 
     const step = this.getGuideStep();
-    const steps = HUDScene.BUILD_GUIDE_STEPS;
+    const steps = HUDScene.BUILD_GUIDE_STEPS_KEYS;
 
     if (step >= steps.length - 1) {
       // "Done" step — show briefly then hide
       const doneStep = steps[steps.length - 1];
-      this.guideStepText.setText(doneStep.label);
-      this.guideDescText.setText(doneStep.desc);
+      this.guideStepText.setText(t(doneStep.labelKey));
+      this.guideDescText.setText(t(doneStep.descKey));
       // Auto-dismiss after 4 seconds
       if (!this.guideDismissed) {
         this.guideDismissed = true;
@@ -1290,8 +1291,8 @@ export class HUDScene extends Phaser.Scene {
     }
 
     const current = steps[step];
-    this.guideStepText.setText(current.label);
-    this.guideDescText.setText(current.desc);
+    this.guideStepText.setText(t(current.labelKey));
+    this.guideDescText.setText(t(current.descKey));
     this.guidePanel.setVisible(true);
 
     // Pulse animation for attention
@@ -1322,7 +1323,7 @@ export class HUDScene extends Phaser.Scene {
 
     // ── Upgrade Section ──
     this.upgradeTierText = this.add
-      .text(140, 10, "HQ Tier 1 / 3", {
+      .text(140, 10, `${t("hq_tier")} 1 / 3`, {
         fontSize: "13px",
         fontFamily: "monospace",
         color: "#ffaa00",
@@ -1341,7 +1342,7 @@ export class HUDScene extends Phaser.Scene {
     this.upgradePanel.add(this.upgradeCostText);
 
     this.upgradeBtn = this.add
-      .text(140, 55, "[ UPGRADE HQ ]", {
+      .text(140, 55, t("upgrade_hq"), {
         fontSize: "14px",
         fontFamily: "monospace",
         color: "#ffaa00",
@@ -1361,7 +1362,7 @@ export class HUDScene extends Phaser.Scene {
     this.upgradePanel.add(this.refineSeparator);
 
     this.refineLabel = this.add
-      .text(140, 88, "⚡ REFINE ELECTRIC", {
+      .text(140, 88, t("refine_electric"), {
         fontSize: "12px",
         fontFamily: "monospace",
         color: "#44ccff",
@@ -1381,7 +1382,7 @@ export class HUDScene extends Phaser.Scene {
 
     // Refine 100 plastic button
     this.refineBtn = this.add
-      .text(80, 128, "[ REFINE 100🟡 ]", {
+      .text(80, 128, t("refine_100"), {
         fontSize: "12px",
         fontFamily: "monospace",
         color: "#44ccff",
@@ -1398,7 +1399,7 @@ export class HUDScene extends Phaser.Scene {
 
     // Refine ALL button
     this.refineBtnSmall = this.add
-      .text(200, 128, "[ REFINE ALL ]", {
+      .text(200, 128, t("refine_all"), {
         fontSize: "12px",
         fontFamily: "monospace",
         color: "#44ccff",
@@ -1433,17 +1434,17 @@ export class HUDScene extends Phaser.Scene {
     }
 
     const tier = building.tier ?? 1;
-    this.upgradeTierText.setText(`🏰 HQ Tier ${tier} / 3`);
+    this.upgradeTierText.setText(`${t("hq_tier")} ${tier} / 3`);
 
     if (tier >= 3) {
-      this.upgradeCostText.setText("Max tier reached");
+      this.upgradeCostText.setText(t("max_tier"));
       this.upgradeBtn.setVisible(false);
     } else {
       const nextTier = tier + 1;
       const plasticCost = BALANCE.HQ_UPGRADE_COST_PLASTIC[nextTier - 1];
       const electricCost = BALANCE.HQ_UPGRADE_COST_ELECTRIC[nextTier - 1];
       this.upgradeCostText.setText(
-        `Upgrade to T${nextTier}: ${plasticCost}🟡${electricCost > 0 ? ` ${electricCost}⚡` : ""}  HP: ${BALANCE.HQ_HP[nextTier - 1]}`,
+        `${t("upgrade_to")}${nextTier}: ${plasticCost}🟡${electricCost > 0 ? ` ${electricCost}⚡` : ""}  HP: ${BALANCE.HQ_HP[nextTier - 1]}`,
       );
       this.upgradeBtn.setVisible(true);
       const canAfford =
@@ -1463,7 +1464,7 @@ export class HUDScene extends Phaser.Scene {
     if (showRefine) {
       const ratio = BALANCE.ELECTRIC_REFINE_RATIO;
       const plasticNeeded = Math.ceil(1 / ratio); // how many plastic per 1 electric
-      this.refineInfoText.setText(`${plasticNeeded}🟡 → 1⚡  |  You have: ${this.receiver.plastic}🟡`);
+      this.refineInfoText.setText(`${plasticNeeded}🟡 → 1⚡  |  ${t("you_have")} ${this.receiver.plastic}🟡`);
 
       // Can afford 100 plastic refine?
       const canRefine100 = this.receiver.plastic >= 100;
@@ -1541,7 +1542,7 @@ export class HUDScene extends Phaser.Scene {
     this.diplomacyPanel.add(bg);
 
     const title = this.add
-      .text(95, 8, "🤝 DIPLOMACY", {
+      .text(95, 8, t("diplomacy_title"), {
         fontSize: "12px",
         fontFamily: "monospace",
         color: "#4488ff",
@@ -1551,7 +1552,7 @@ export class HUDScene extends Phaser.Scene {
     this.diplomacyPanel.add(title);
 
     this.allyStatusText = this.add
-      .text(10, 28, "No Alliance", {
+      .text(10, 28, t("no_alliance"), {
         fontSize: "11px",
         fontFamily: "monospace",
         color: "#888888",
@@ -1605,7 +1606,7 @@ export class HUDScene extends Phaser.Scene {
 
     // Distress signal button at bottom
     const distressBtn = this.add
-      .text(95, 235, "[ 🆘 DISTRESS ]", {
+      .text(95, 235, t("distress"), {
         fontSize: "11px",
         fontFamily: "monospace",
         color: "#ff4444",
@@ -1634,9 +1635,9 @@ export class HUDScene extends Phaser.Scene {
     if (alliance) {
       const allyId = alliance.player1Id === myId ? alliance.player2Id : alliance.player1Id;
       const ally = players.find((p) => p.id === allyId);
-      this.allyStatusText.setText(`Allied: ${ally?.name ?? "Player " + allyId}`).setColor("#44aaff");
+      this.allyStatusText.setText(`${t("allied_with")} ${ally?.name ?? t("player") + " " + allyId}`).setColor("#44aaff");
     } else {
-      this.allyStatusText.setText("No Alliance").setColor("#888888");
+      this.allyStatusText.setText(t("no_alliance")).setColor("#888888");
     }
 
     // Update player entries
@@ -1655,11 +1656,11 @@ export class HUDScene extends Phaser.Scene {
         ((alliance.player1Id === myId && alliance.player2Id === p.id) ||
           (alliance.player2Id === myId && alliance.player1Id === p.id));
       if (isAlly) {
-        entry.actionBtn.setText("[BETRAY]").setColor("#ff4444");
+        entry.actionBtn.setText(t("betray")).setColor("#ff4444");
       } else if (alliance) {
         entry.actionBtn.setText("—").setColor("#444444");
       } else {
-        entry.actionBtn.setText("[ALLY]").setColor("#44aaff");
+        entry.actionBtn.setText(t("ally")).setColor("#44aaff");
       }
       idx++;
     }
@@ -1686,9 +1687,9 @@ export class HUDScene extends Phaser.Scene {
     this.superWeaponPanel.add(bg);
 
     const weapons = [
-      { type: SuperWeaponType.MOLTEN_PLASTIC_BOMB, label: "💣 MOLTEN", cost: BALANCE.MOLTEN_BOMB_COST },
-      { type: SuperWeaponType.POLYMER_EMP, label: "⚡ EMP", cost: BALANCE.EMP_COST },
-      { type: SuperWeaponType.RESOURCE_FREEZE, label: "❄ FREEZE", cost: BALANCE.RESOURCE_FREEZE_COST },
+      { type: SuperWeaponType.MOLTEN_PLASTIC_BOMB, labelKey: "sw_molten" as const, cost: BALANCE.MOLTEN_BOMB_COST },
+      { type: SuperWeaponType.POLYMER_EMP, labelKey: "sw_emp" as const, cost: BALANCE.EMP_COST },
+      { type: SuperWeaponType.RESOURCE_FREEZE, labelKey: "sw_freeze" as const, cost: BALANCE.RESOURCE_FREEZE_COST },
     ];
 
     for (let i = 0; i < weapons.length; i++) {
@@ -1696,7 +1697,7 @@ export class HUDScene extends Phaser.Scene {
       const x = 10 + i * 105;
 
       const btn = this.add
-        .text(x, 6, wep.label, {
+        .text(x, 6, t(wep.labelKey), {
           fontSize: "11px",
           fontFamily: "monospace",
           color: "#ff8844",
@@ -1763,16 +1764,16 @@ export class HUDScene extends Phaser.Scene {
       let msg = "";
       switch (event.type) {
         case GameEventType.ACID_RAIN:
-          msg = "☢ ACID RAIN — Tower turrets damaged!";
+          msg = t("event_acid_rain");
           break;
         case GameEventType.EARTHQUAKE:
-          msg = "🌍 EARTHQUAKE — Bunkers revealed!";
+          msg = t("event_earthquake");
           break;
         case GameEventType.GARBAGE_SHIP:
-          msg = "🚢 GARBAGE SHIP — Resources at center!";
+          msg = t("event_garbage_ship");
           break;
         case GameEventType.TOXIC_STORM:
-          msg = "🌪 TOXIC STORM — Area blocked!";
+          msg = t("event_toxic_storm");
           break;
       }
       this.showEventToast(msg);
@@ -1780,33 +1781,33 @@ export class HUDScene extends Phaser.Scene {
 
     this.receiver.onDistressSignal = (playerId, _x, _y) => {
       const p = this.receiver!.players.find((pl) => pl.id === playerId);
-      this.showEventToast(`🆘 ${p?.name ?? "Player"} requests help!`);
+      this.showEventToast(`🆘 ${p?.name ?? t("player")} ${t("requests_help")}`);
     };
 
     this.receiver.onSuperWeaponFired = (weaponType, playerId, _x, _y) => {
       const p = this.receiver!.players.find((pl) => pl.id === playerId);
-      const name = p?.name ?? "Unknown";
+      const name = p?.name ?? t("unknown");
       let msg = "";
       switch (weaponType) {
         case SuperWeaponType.MOLTEN_PLASTIC_BOMB:
-          msg = `💣 ${name} fired Molten Plastic Bomb!`;
+          msg = `💣 ${name} ${t("sw_fired_molten")}`;
           break;
         case SuperWeaponType.POLYMER_EMP:
-          msg = `⚡ ${name} fired Polymer EMP!`;
+          msg = `⚡ ${name} ${t("sw_fired_emp")}`;
           break;
         case SuperWeaponType.RESOURCE_FREEZE:
-          msg = `❄ ${name} used Resource Freeze!`;
+          msg = `❄ ${name} ${t("sw_fired_freeze")}`;
           break;
       }
       this.showEventToast(msg);
     };
 
     this.receiver.onAllianceFormed = () => {
-      this.showEventToast("🤝 Alliance formed!");
+      this.showEventToast(t("alliance_formed"));
     };
 
     this.receiver.onAllianceBroken = (_p1, _p2, reason) => {
-      this.showEventToast(`💔 Alliance broken: ${reason}`);
+      this.showEventToast(`${t("alliance_broken")} ${reason}`);
     };
   }
 
@@ -1832,7 +1833,7 @@ export class HUDScene extends Phaser.Scene {
     bg.strokeRect(-160, -15, 320, 90);
     this.kothPanel.add(bg);
 
-    const title = this.add.text(0, -10, "⛰ KING OF THE HILL", {
+    const title = this.add.text(0, -10, t("koth_title"), {
       fontSize: "12px",
       fontFamily: "monospace",
       color: "#4488ff",
@@ -1840,7 +1841,7 @@ export class HUDScene extends Phaser.Scene {
     }).setOrigin(0.5);
     this.kothPanel.add(title);
 
-    this.kothControllerText = this.add.text(0, 8, "Contested", {
+    this.kothControllerText = this.add.text(0, 8, t("koth_contested"), {
       fontSize: "11px",
       fontFamily: "monospace",
       color: "#aaaaaa",
@@ -1860,9 +1861,9 @@ export class HUDScene extends Phaser.Scene {
     // Controller text
     if (koth.controllerId) {
       const p = this.receiver.players.find((pl) => pl.id === koth.controllerId);
-      this.kothControllerText.setText(`🏳 Controlled by: ${p?.name ?? "Unknown"}`).setColor("#88ff88");
+      this.kothControllerText.setText(`${t("koth_controlled_by")} ${p?.name ?? t("unknown")}`).setColor("#88ff88");
     } else {
-      this.kothControllerText.setText("⚔ Contested").setColor("#aaaaaa");
+      this.kothControllerText.setText(t("koth_contested")).setColor("#aaaaaa");
     }
 
     // Remove old timer texts
@@ -1899,7 +1900,7 @@ export class HUDScene extends Phaser.Scene {
     this.chatPanel.add(bg);
 
     // Chat prompt text
-    const prompt = this.add.text(4, 122, "Press Enter to chat", {
+    const prompt = this.add.text(4, 122, t("chat_prompt"), {
       fontSize: "10px",
       fontFamily: "monospace",
       color: "#555555",
@@ -1947,14 +1948,14 @@ export class HUDScene extends Phaser.Scene {
 
     this.receiver.onPlayerReconnected = (playerId) => {
       const p = this.receiver!.players.find((pl) => pl.id === playerId);
-      this.showEventToast(`🔄 ${p?.name ?? "Player"} reconnected!`);
+      this.showEventToast(`🔄 ${p?.name ?? t("player")} ${t("reconnected")}`);
     };
 
     // Chat input via Enter key
     this.input.keyboard?.on("keydown-ENTER", () => {
       if (this.chatInputActive) return;
       this.chatInputActive = true;
-      const msg = prompt("Chat message:");
+      const msg = prompt(t("chat_input_prompt"));
       this.chatInputActive = false;
       if (msg && msg.trim().length > 0 && this.sender) {
         this.sender.chat(msg.trim().substring(0, 200));
@@ -1981,7 +1982,7 @@ export class HUDScene extends Phaser.Scene {
     panel.strokeRect(cx - 220, cy - 120, 440, 240);
 
     this.add
-      .text(cx, cy - 70, won ? "🏆 VICTORY!" : "💀 DEFEATED", {
+      .text(cx, cy - 70, won ? t("victory") : t("defeated"), {
         fontSize: "42px",
         fontFamily: "monospace",
         color: won ? "#00ff00" : "#ff0000",
@@ -1990,7 +1991,7 @@ export class HUDScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(cx, cy - 20, won ? "You are the last one standing." : "Your HQ has been destroyed.", {
+      .text(cx, cy - 20, won ? t("victory_msg") : t("defeated_msg"), {
         fontSize: "14px",
         fontFamily: "monospace",
         color: "#888888",
@@ -1998,7 +1999,7 @@ export class HUDScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const btn = this.add
-      .text(cx, cy + 50, "[ BACK TO MENU ]", {
+      .text(cx, cy + 50, t("back_to_menu"), {
         fontSize: "18px",
         fontFamily: "monospace",
         color: "#00ff00",
@@ -2112,11 +2113,11 @@ export class HUDScene extends Phaser.Scene {
     };
 
     this.receiver.onDayNightUpdate = (phase, _progress) => {
-      const icons: Record<string, string> = {
-        dawn: "🌅 Dawn",
-        day: "☀ Day",
-        dusk: "🌆 Dusk",
-        night: "🌙 Night",
+      const icons: Record<string, keyof import("../i18n/types.js").TranslationSet> = {
+        dawn: "dawn",
+        day: "day",
+        dusk: "dusk",
+        night: "night",
       };
       const colors: Record<string, string> = {
         dawn: "#ff8844",
@@ -2124,7 +2125,7 @@ export class HUDScene extends Phaser.Scene {
         dusk: "#8844aa",
         night: "#4466aa",
       };
-      this.dayNightText.setText(icons[phase] ?? "☀ Day");
+      this.dayNightText.setText(t(icons[phase] ?? "day"));
       this.dayNightText.setColor(colors[phase] ?? "#ffcc00");
     };
   }

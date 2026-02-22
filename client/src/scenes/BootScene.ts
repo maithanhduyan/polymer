@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import Phaser from "phaser";
+import { t } from "../i18n/index.js";
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -27,7 +28,7 @@ export class BootScene extends Phaser.Scene {
     const progressBar = this.add.graphics();
 
     const loadingText = this.add
-      .text(width / 2, height / 2 - 60, "INITIALIZING POLYMER WARS...", {
+      .text(width / 2, height / 2 - 60, t("initializing"), {
         fontSize: "14px",
         fontFamily: "monospace",
         color: "#00ff00",

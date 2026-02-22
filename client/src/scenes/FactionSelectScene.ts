@@ -19,6 +19,7 @@ import type { CommandSender } from "../networking/CommandSender.js";
 import type { Socket } from "../networking/Socket.js";
 import type { StateReceiver } from "../networking/StateReceiver.js";
 import { sfx } from "../audio/SFXManager.js";
+import { i18n, t } from "../i18n/index.js";
 
 interface FactionCardUI {
   container: Phaser.GameObjects.Container;
@@ -46,6 +47,7 @@ export class FactionSelectScene extends Phaser.Scene {
   private takenFactions = new Set<FactionId>();
   // @ts-ignore used for state tracking
   private confirmed = false;
+  private i18nHandler!: () => void;
 
   constructor() {
     super({ key: "FactionSelectScene" });
@@ -65,7 +67,7 @@ export class FactionSelectScene extends Phaser.Scene {
 
     // Title
     this.titleText = this.add
-      .text(width / 2, 30, "CHOOSE YOUR FACTION", {
+      .text(width / 2, 30, t("choose_faction"), {
         fontFamily: "monospace",
         fontSize: "24px",
         color: "#ffffff",
@@ -75,7 +77,7 @@ export class FactionSelectScene extends Phaser.Scene {
       .setDepth(10);
 
     this.subtitleText = this.add
-      .text(width / 2, 58, "Each faction grants unique bonuses and a glow identity", {
+      .text(width / 2, 58, t("faction_subtitle"), {
         fontFamily: "monospace",
         fontSize: "12px",
         color: "#888888",
@@ -114,6 +116,16 @@ export class FactionSelectScene extends Phaser.Scene {
 
     // Listen via StateReceiver callbacks
     this.confirmed = false;
+
+    // i18n handler
+    this.i18nHandler = () => {
+      this.titleText.setText(t("choose_faction"));
+      this.subtitleText.setText(t("faction_subtitle"));
+      // Update confirm button text
+      const confirmText = this.confirmBtn.getAt(1) as Phaser.GameObjects.Text;
+      if (confirmText) confirmText.setText(t("confirm_faction"));
+    };
+    i18n.on("change", this.i18nHandler);
 
     this.receiver.onFactionConfirmed = (playerId, factionId) => {
       // If it's us, mark confirmed and close scene
@@ -207,7 +219,7 @@ export class FactionSelectScene extends Phaser.Scene {
     const diffNum = diffMap[faction.difficulty] ?? 2;
     const diffStars = "★".repeat(diffNum) + "☆".repeat(3 - diffNum);
     const diffText = this.add
-      .text(0, h / 2 - 22, `Difficulty: ${diffStars}`, {
+      .text(0, h / 2 - 22, `${t("difficulty_label")} ${diffStars}`, {
         fontFamily: "monospace",
         fontSize: "11px",
         color: "#ffcc00",
@@ -246,7 +258,7 @@ export class FactionSelectScene extends Phaser.Scene {
     if (b.buildingCostMultiplier !== 1) lines.push(`BLD: ${b.buildingCostMultiplier < 1 ? "" : "+"}${Math.round((b.buildingCostMultiplier - 1) * 100)}%`);
     if (b.visionMultiplier !== 1) lines.push(`VIS: ${b.visionMultiplier > 1 ? "+" : ""}${Math.round((b.visionMultiplier - 1) * 100)}%`);
     if (b.pollutionMultiplier !== 1) lines.push(`POL: ${b.pollutionMultiplier > 1 ? "+" : ""}${Math.round((b.pollutionMultiplier - 1) * 100)}%`);
-    return lines.join(" | ") || "Balanced";
+    return lines.join(" | ") || t("balanced");
   }
 
   private selectFaction(factionId: FactionId): void {
@@ -291,7 +303,7 @@ export class FactionSelectScene extends Phaser.Scene {
     const container = this.add.container(x, y);
     const bg = this.add.rectangle(0, 0, 200, 44, 0x333333, 0.8).setStrokeStyle(2, 0x555555);
     const text = this.add
-      .text(0, 0, "CONFIRM FACTION", {
+      .text(0, 0, t("confirm_faction"), {
         fontFamily: "monospace",
         fontSize: "14px",
         color: "#888888",
@@ -333,5 +345,7 @@ export class FactionSelectScene extends Phaser.Scene {
       this.receiver.onFactionRejected = undefined;
       this.receiver.onFactionList = undefined;
     }
+    // Cleanup i18n
+    i18n.off("change", this.i18nHandler);
   }
 }

@@ -8,6 +8,7 @@ import { Socket } from "../networking/Socket.js";
 import { CommandSender } from "../networking/CommandSender.js";
 import { StateReceiver } from "../networking/StateReceiver.js";
 import { sfx } from "../audio/SFXManager.js";
+import { i18n, t } from "../i18n/index.js";
 
 const enum LobbyState {
   DISCONNECTED,
@@ -30,13 +31,16 @@ export class MenuScene extends Phaser.Scene {
   private isReady = false;
   private selectedGameMode = GameMode.FFA;
 
-  // Game mode labels
-  private static readonly MODE_LABELS: Record<string, string> = {
-    [GameMode.FFA]: "Free For All",
-    [GameMode.TEAM_4V4]: "4 vs 4",
-    [GameMode.TEAM_2V2V2V2]: "2v2v2v2",
-    [GameMode.KING_OF_THE_HILL]: "King of the Hill",
-  };
+  // Game mode labels — now i18n-aware
+  private getModeLabel(mode: string): string {
+    const map: Record<string, () => string> = {
+      [GameMode.FFA]: () => t("mode_ffa"),
+      [GameMode.TEAM_4V4]: () => t("mode_4v4"),
+      [GameMode.TEAM_2V2V2V2]: () => t("mode_2v2v2v2"),
+      [GameMode.KING_OF_THE_HILL]: () => t("mode_koth"),
+    };
+    return map[mode]?.() ?? mode;
+  }
   private static readonly MODE_ORDER = [
     GameMode.FFA,
     GameMode.TEAM_4V4,
@@ -60,6 +64,12 @@ export class MenuScene extends Phaser.Scene {
   private changeNameBtn!: Phaser.GameObjects.Container;
   private gameModeBtn!: Phaser.GameObjects.Container;
   private gameModeLabel!: Phaser.GameObjects.Text;
+
+  // i18n-aware text references
+  private titleText!: Phaser.GameObjects.Text;
+  private subtitleText!: Phaser.GameObjects.Text;
+  private langBtn!: Phaser.GameObjects.Container;
+  private i18nHandler!: () => void;
 
   // Animated background particles
   private particles: { x: number; y: number; vx: number; vy: number; size: number; alpha: number }[] = [];
@@ -100,8 +110,8 @@ export class MenuScene extends Phaser.Scene {
     }
 
     // ── Title ──
-    this.add
-      .text(cx, 55, "POLYMER WARS", {
+    this.titleText = this.add
+      .text(cx, 55, t("game_title"), {
         fontSize: "52px",
         fontFamily: "monospace",
         color: "#00ff00",
@@ -110,8 +120,8 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(1);
 
-    this.add
-      .text(cx, 110, "⚔  The Plastic War  ⚔", {
+    this.subtitleText = this.add
+      .text(cx, 110, t("game_subtitle"), {
         fontSize: "16px",
         fontFamily: "monospace",
         color: "#337733",
@@ -126,7 +136,7 @@ export class MenuScene extends Phaser.Scene {
 
     // ── Player name display ──
     this.nameLabel = this.add
-      .text(cx, 155, `Name: ${this.playerName}`, {
+      .text(cx, 155, `${t("name_label")} ${this.playerName}`, {
         fontSize: "14px",
         fontFamily: "monospace",
         color: "#88ff88",
@@ -135,17 +145,17 @@ export class MenuScene extends Phaser.Scene {
       .setDepth(1);
 
     // Change name button
-    this.changeNameBtn = this.createMenuButton(cx + 120, 155, "✏ Rename", 80, () => {
-      const name = prompt("Enter your name:", this.playerName);
+    this.changeNameBtn = this.createMenuButton(cx + 120, 155, t("rename"), 80, () => {
+      const name = prompt(t("enter_name_prompt"), this.playerName);
       if (name && name.trim().length > 0) {
         this.playerName = name.trim().substring(0, 20);
-        this.nameLabel.setText(`Name: ${this.playerName}`);
+        this.nameLabel.setText(`${t("name_label")} ${this.playerName}`);
       }
     });
 
     // ── Status ──
     this.statusText = this.add
-      .text(cx, 190, "Connecting...", {
+      .text(cx, 190, t("connecting"), {
         fontSize: "13px",
         fontFamily: "monospace",
         color: "#ffff00",
@@ -166,12 +176,12 @@ export class MenuScene extends Phaser.Scene {
       .setVisible(false);
 
     // ── Main buttons ──
-    this.createBtn = this.createMenuButton(cx - 85, 240, "CREATE GAME", 150, () => this.createGame());
-    this.joinBtn = this.createMenuButton(cx + 85, 240, "JOIN GAME", 150, () => this.joinGame());
+    this.createBtn = this.createMenuButton(cx - 85, 240, t("create_game"), 150, () => this.createGame());
+    this.joinBtn = this.createMenuButton(cx + 85, 240, t("join_game"), 150, () => this.joinGame());
 
     // ── Game mode selector (shown before create) ──
     this.gameModeLabel = this.add
-      .text(cx, 280, `Mode: ${MenuScene.MODE_LABELS[this.selectedGameMode]}`, {
+      .text(cx, 280, `${t("mode_label")} ${this.getModeLabel(this.selectedGameMode)}`, {
         fontSize: "12px",
         fontFamily: "monospace",
         color: "#aaffaa",
@@ -179,23 +189,33 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(1);
 
-    this.gameModeBtn = this.createMenuButton(cx, 304, "◀ CHANGE MODE ▶", 170, () => this.cycleGameMode());
+    this.gameModeBtn = this.createMenuButton(cx, 304, t("change_mode"), 170, () => this.cycleGameMode());
 
     // ── Spectate button ──
-    this.spectateBtn = this.createMenuButton(cx, 340, "👁 SPECTATE", 150, () => this.spectateGame());
+    this.spectateBtn = this.createMenuButton(cx, 340, t("spectate"), 150, () => this.spectateGame());
 
     // ── In-room buttons (hidden initially) ──
-    this.readyBtn = this.createMenuButton(cx - 90, 280, "✓ READY", 120, () => this.toggleReady());
+    this.readyBtn = this.createMenuButton(cx - 90, 280, t("ready"), 120, () => this.toggleReady());
     this.readyBtn.setVisible(false);
 
-    this.startBtn = this.createMenuButton(cx + 90, 280, "▶ START", 120, () => this.startGame());
+    this.startBtn = this.createMenuButton(cx + 90, 280, t("start"), 120, () => this.startGame());
     this.startBtn.setVisible(false);
 
-    this.leaveBtn = this.createMenuButton(cx, 320, "✕ LEAVE ROOM", 140, () => this.leaveRoom());
+    this.leaveBtn = this.createMenuButton(cx, 320, t("leave_room"), 140, () => this.leaveRoom());
     this.leaveBtn.setVisible(false);
+
+    // ── Language toggle (top-right) ──
+    this.langBtn = this.createMenuButton(w - 60, 30, t("language_btn"), 80, () => {
+      i18n.toggle();
+    });
 
     // ── Player list ──
     this.playerListContainer = this.add.container(cx - 140, 360).setDepth(1);
+
+    // ── i18n live refresh ──
+    this.i18nHandler = () => this.refreshI18n();
+    i18n.on("change", this.i18nHandler);
+    this.events.on("shutdown", () => i18n.off("change", this.i18nHandler));
 
     // Connect to server (use existing socket from LoginScene if passed)
     this.connectToServer(data);
@@ -224,7 +244,7 @@ export class MenuScene extends Phaser.Scene {
 
   private async connectToServer(data?: { socket?: Socket; sender?: CommandSender; receiver?: StateReceiver }): Promise<void> {
     this.lobbyState = LobbyState.CONNECTING;
-    this.statusText.setText("⏳ Connecting to server...");
+    this.statusText.setText(t("connecting_server"));
     this.statusText.setColor("#ffff00");
 
     // Reuse existing socket from LoginScene if available
@@ -251,7 +271,7 @@ export class MenuScene extends Phaser.Scene {
         this.scene.resume("MenuScene");
       }
 
-      this.statusText.setText("🚀 Game starting...");
+      this.statusText.setText(t("game_starting"));
       sfx.resume();
       sfx.gameStart();
 
@@ -299,12 +319,12 @@ export class MenuScene extends Phaser.Scene {
       // If socket already connected from LoginScene, skip connect
       if (this.socket.isConnected) {
         this.lobbyState = LobbyState.CONNECTED;
-        this.statusText.setText("✓ Connected — Create or join a game");
+        this.statusText.setText(t("connected_create_join"));
         this.statusText.setColor("#44ff44");
       } else {
         await this.socket.connect();
         this.lobbyState = LobbyState.CONNECTED;
-        this.statusText.setText("✓ Connected — Create or join a game");
+        this.statusText.setText(t("connected_create_join"));
         this.statusText.setColor("#44ff44");
       }
 
@@ -318,7 +338,7 @@ export class MenuScene extends Phaser.Scene {
       });
     } catch {
       this.lobbyState = LobbyState.DISCONNECTED;
-      this.statusText.setText("✕ Failed to connect. Is the server running?");
+      this.statusText.setText(t("failed_connect"));
       this.statusText.setColor("#ff4444");
     }
   }
@@ -330,25 +350,25 @@ export class MenuScene extends Phaser.Scene {
   private createGame(): void {
     if (!this.socket.isConnected) return;
     this.sender.createRoom(this.playerName, this.selectedGameMode);
-    this.statusText.setText("⏳ Creating room...");
+    this.statusText.setText(t("creating_room"));
     this.statusText.setColor("#ffff00");
   }
 
   private joinGame(): void {
     if (!this.socket.isConnected) return;
-    const roomId = prompt("Enter Room ID:");
+    const roomId = prompt(t("enter_room_id"));
     if (!roomId || roomId.trim().length === 0) return;
     this.sender.joinRoom(roomId.trim().toUpperCase(), this.playerName);
-    this.statusText.setText(`⏳ Joining room ${roomId.toUpperCase()}...`);
+    this.statusText.setText(`${t("joining_room")} ${roomId.toUpperCase()}...`);
     this.statusText.setColor("#ffff00");
   }
 
   private spectateGame(): void {
     if (!this.socket.isConnected) return;
-    const roomId = prompt("Enter Room ID to spectate:");
+    const roomId = prompt(t("enter_room_spectate"));
     if (!roomId || roomId.trim().length === 0) return;
     this.sender.spectate(roomId.trim().toUpperCase(), this.playerName);
-    this.statusText.setText(`⏳ Spectating room ${roomId.toUpperCase()}...`);
+    this.statusText.setText(`${t("spectating_room")} ${roomId.toUpperCase()}...`);
     this.statusText.setColor("#ffff00");
   }
 
@@ -356,7 +376,7 @@ export class MenuScene extends Phaser.Scene {
     const modes = MenuScene.MODE_ORDER;
     const idx = modes.indexOf(this.selectedGameMode);
     this.selectedGameMode = modes[(idx + 1) % modes.length];
-    this.gameModeLabel.setText(`Mode: ${MenuScene.MODE_LABELS[this.selectedGameMode]}`);
+    this.gameModeLabel.setText(`${t("mode_label")} ${this.getModeLabel(this.selectedGameMode)}`);
   }
 
   private toggleReady(): void {
@@ -368,7 +388,7 @@ export class MenuScene extends Phaser.Scene {
   private startGame(): void {
     if (!this.isHost) return;
     this.sender.startGame();
-    this.statusText.setText("⏳ Starting game...");
+    this.statusText.setText(t("game_starting"));
     this.statusText.setColor("#ffff00");
   }
 
@@ -385,8 +405,8 @@ export class MenuScene extends Phaser.Scene {
     this.lobbyState = LobbyState.IN_ROOM;
 
     // Show room code prominently
-    this.roomIdText.setText(`🔑 Room: ${this.roomId}`).setVisible(true);
-    this.statusText.setText(this.isHost ? "You are the host. Press START when ready." : "Waiting for host to start...");
+    this.roomIdText.setText(`${t("room_label")} ${this.roomId}`).setVisible(true);
+    this.statusText.setText(this.isHost ? t("host_start_msg") : t("wait_host_msg"));
     this.statusText.setColor("#44ff44");
 
     // Toggle button visibility
@@ -423,7 +443,7 @@ export class MenuScene extends Phaser.Scene {
     }
 
     this.roomIdText.setVisible(false);
-    this.statusText.setText("✓ Connected — Create or join a game");
+    this.statusText.setText(t("connected_create_join"));
     this.statusText.setColor("#44ff44");
 
     this.createBtn.setVisible(true);
@@ -443,9 +463,9 @@ export class MenuScene extends Phaser.Scene {
   private updateReadyButton(): void {
     const label = this.readyBtn.getAt(1) as Phaser.GameObjects.Text;
     if (this.isReady) {
-      label.setText("✓ READY").setColor("#00ff00");
+      label.setText(t("ready")).setColor("#00ff00");
     } else {
-      label.setText("○ NOT READY").setColor("#ffff00");
+      label.setText(t("not_ready")).setColor("#ffff00");
     }
   }
 
@@ -454,7 +474,7 @@ export class MenuScene extends Phaser.Scene {
 
     // Header
     const header = this.add
-      .text(140, 0, `PLAYERS (${players.length}/8)`, {
+      .text(140, 0, `${t("players_header")} (${players.length}/8)`, {
         fontSize: "14px",
         fontFamily: "monospace",
         color: "#00ff00",
@@ -491,7 +511,7 @@ export class MenuScene extends Phaser.Scene {
       // Player name
       const isMe = this.receiver && p.id === this.receiver.playerId;
       const nameText = this.add
-        .text(30, y + 5, `${p.name}${isMe ? " (You)" : ""}`, {
+        .text(30, y + 5, `${p.name}${isMe ? ` ${t("you")}` : ""}`, {
           fontSize: "13px",
           fontFamily: "monospace",
           color: isMe ? "#88ff88" : "#aaaaaa",
@@ -515,7 +535,7 @@ export class MenuScene extends Phaser.Scene {
       // Host badge
       if (i === 0) {
         const hostBadge = this.add
-          .text(260, y + 5, "HOST", {
+          .text(260, y + 5, t("host_badge"), {
             fontSize: "10px",
             fontFamily: "monospace",
             color: "#ffff00",
@@ -587,5 +607,33 @@ export class MenuScene extends Phaser.Scene {
     hitZone.on("pointerdown", onClick);
 
     return container;
+  }
+
+  /** Refresh all visible text when language changes */
+  private refreshI18n(): void {
+    this.titleText.setText(t("game_title"));
+    this.subtitleText.setText(t("game_subtitle"));
+    this.nameLabel.setText(`${t("name_label")} ${this.playerName}`);
+    this.gameModeLabel.setText(`${t("mode_label")} ${this.getModeLabel(this.selectedGameMode)}`);
+
+    // Update button labels (index 1 is the text child)
+    (this.createBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("create_game"));
+    (this.joinBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("join_game"));
+    (this.spectateBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("spectate"));
+    (this.gameModeBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("change_mode"));
+    (this.startBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("start"));
+    (this.leaveBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("leave_room"));
+    (this.changeNameBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("rename"));
+    (this.langBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("language_btn"));
+
+    this.updateReadyButton();
+
+    // Update status text based on lobby state
+    if (this.lobbyState === LobbyState.CONNECTED) {
+      this.statusText.setText(t("connected_create_join"));
+    } else if (this.lobbyState === LobbyState.IN_ROOM) {
+      this.statusText.setText(this.isHost ? t("host_start_msg") : t("wait_host_msg"));
+      this.roomIdText.setText(`${t("room_label")} ${this.roomId}`);
+    }
   }
 }

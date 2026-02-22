@@ -6,6 +6,7 @@ import Phaser from "phaser";
 import { Socket } from "../networking/Socket.js";
 import { CommandSender } from "../networking/CommandSender.js";
 import { StateReceiver } from "../networking/StateReceiver.js";
+import { i18n, t } from "../i18n/index.js";
 
 const enum AuthState {
   CONNECTING,
@@ -42,6 +43,14 @@ export class LoginScene extends Phaser.Scene {
   private particles: { x: number; y: number; vx: number; vy: number; size: number; alpha: number }[] = [];
   private particleGraphics!: Phaser.GameObjects.Graphics;
 
+  // Language toggle
+  private langBtn!: Phaser.GameObjects.Container;
+  private titleText!: Phaser.GameObjects.Text;
+  private subtitleText!: Phaser.GameObjects.Text;
+  private uLabel!: Phaser.GameObjects.Text;
+  private pLabel!: Phaser.GameObjects.Text;
+  private i18nHandler!: () => void;
+
   constructor() {
     super({ key: "LoginScene" });
   }
@@ -72,8 +81,8 @@ export class LoginScene extends Phaser.Scene {
     }
 
     // ── Title ──
-    this.add
-      .text(cx, 60, "POLYMER WARS", {
+    this.titleText = this.add
+      .text(cx, 60, t("game_title"), {
         fontSize: "48px",
         fontFamily: "monospace",
         color: "#00ff00",
@@ -82,8 +91,8 @@ export class LoginScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(1);
 
-    this.add
-      .text(cx, 110, "⚔  The Plastic War  ⚔", {
+    this.subtitleText = this.add
+      .text(cx, 110, t("game_subtitle"), {
         fontSize: "14px",
         fontFamily: "monospace",
         color: "#337733",
@@ -91,9 +100,15 @@ export class LoginScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(1);
 
+    // ── Language toggle button (top-right) ──
+    this.langBtn = this.createButton(w - 60, 30, t("language_btn"), 80, () => {
+      i18n.toggle();
+    });
+    this.langBtn.setDepth(10);
+
     // ── Status ──
     this.statusText = this.add
-      .text(cx, 145, "Connecting...", {
+      .text(cx, 145, t("connecting"), {
         fontSize: "12px",
         fontFamily: "monospace",
         color: "#ffff00",
@@ -105,7 +120,7 @@ export class LoginScene extends Phaser.Scene {
     this.formContainer = this.add.container(0, 0).setDepth(1);
 
     this.formTitle = this.add
-      .text(cx, 180, "LOGIN", {
+      .text(cx, 180, t("login_title"), {
         fontSize: "20px",
         fontFamily: "monospace",
         color: "#00ff00",
@@ -115,9 +130,10 @@ export class LoginScene extends Phaser.Scene {
     this.formContainer.add(this.formTitle);
 
     // Username field
-    const uLabel = this.add.text(cx - 130, 215, "Username:", {
+    this.uLabel = this.add.text(cx - 130, 215, t("username"), {
       fontSize: "12px", fontFamily: "monospace", color: "#aaffaa",
     });
+    const uLabel = this.uLabel;
     this.usernameText = this.add.text(cx - 130, 233, "▌", {
       fontSize: "14px", fontFamily: "monospace", color: "#ffffff",
       backgroundColor: "#1a1a1a", padding: { x: 8, y: 4 },
@@ -126,9 +142,10 @@ export class LoginScene extends Phaser.Scene {
     this.formContainer.add([uLabel, this.usernameText]);
 
     // Password field
-    const pLabel = this.add.text(cx - 130, 265, "Password:", {
+    this.pLabel = this.add.text(cx - 130, 265, t("password"), {
       fontSize: "12px", fontFamily: "monospace", color: "#aaffaa",
     });
+    const pLabel = this.pLabel;
     this.passwordText = this.add.text(cx - 130, 283, "▌", {
       fontSize: "14px", fontFamily: "monospace", color: "#ffffff",
       backgroundColor: "#1a1a1a", padding: { x: 8, y: 4 },
@@ -137,7 +154,7 @@ export class LoginScene extends Phaser.Scene {
     this.formContainer.add([pLabel, this.passwordText]);
 
     // Display name field (register only)
-    this.displayNameLabel = this.add.text(cx - 130, 315, "Display Name:", {
+    this.displayNameLabel = this.add.text(cx - 130, 315, t("display_name"), {
       fontSize: "12px", fontFamily: "monospace", color: "#aaffaa",
     }).setVisible(false);
     this.displayNameText = this.add.text(cx - 130, 333, "▌", {
@@ -148,16 +165,16 @@ export class LoginScene extends Phaser.Scene {
     this.formContainer.add([this.displayNameLabel, this.displayNameText]);
 
     // ── Buttons ──
-    this.loginBtn = this.createButton(cx, 370, "LOGIN", 120, () => this.doLogin());
-    this.registerBtn = this.createButton(cx, 370, "REGISTER", 120, () => this.doRegister());
+    this.loginBtn = this.createButton(cx, 370, t("login_btn"), 120, () => this.doLogin());
+    this.registerBtn = this.createButton(cx, 370, t("register_btn"), 120, () => this.doRegister());
     this.registerBtn.setVisible(false);
 
-    this.switchLabel = this.add.text(cx, 410, "No account? Register →", {
+    this.switchLabel = this.add.text(cx, 410, t("no_account"), {
       fontSize: "11px", fontFamily: "monospace", color: "#88ff88",
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     this.switchLabel.on("pointerdown", () => this.toggleForm());
 
-    this.guestBtn = this.createButton(cx, 450, "PLAY AS GUEST", 160, () => this.playAsGuest());
+    this.guestBtn = this.createButton(cx, 450, t("play_as_guest"), 160, () => this.playAsGuest());
 
     this.formContainer.add([
       this.loginBtn, this.registerBtn, this.switchLabel, this.guestBtn,
@@ -167,6 +184,11 @@ export class LoginScene extends Phaser.Scene {
 
     // ── Keyboard input ──
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => this.handleKeyInput(event));
+
+    // ── i18n live refresh ──
+    this.i18nHandler = () => this.refreshI18n();
+    i18n.on("change", this.i18nHandler);
+    this.events.on("shutdown", () => i18n.off("change", this.i18nHandler));
 
     // ── Connect ──
     this.connectToServer();
@@ -197,7 +219,7 @@ export class LoginScene extends Phaser.Scene {
 
     this.receiver.onAuthSuccess = (_token, account) => {
       this.authState = AuthState.AUTHENTICATED;
-      this.statusText.setText(`✓ Welcome, ${account.displayName}!`);
+      this.statusText.setText(`${t("welcome")} ${account.displayName}!`);
       this.statusText.setColor("#44ff44");
       // Short delay to show welcome, then proceed to menu
       this.time.delayedCall(500, () => this.goToMenu());
@@ -212,14 +234,14 @@ export class LoginScene extends Phaser.Scene {
 
     try {
       await this.socket.connect();
-      this.statusText.setText("✓ Connected");
+      this.statusText.setText(t("connected"));
       this.statusText.setColor("#44ff44");
 
       // Try to restore session from localStorage
       const savedToken = this.getSavedToken();
       if (savedToken) {
         this.authState = AuthState.AUTHENTICATING;
-        this.statusText.setText("⏳ Restoring session...");
+        this.statusText.setText(t("restoring_session"));
         this.statusText.setColor("#ffff00");
         this.sender.authToken(savedToken);
 
@@ -233,10 +255,10 @@ export class LoginScene extends Phaser.Scene {
         this.showForm();
       }
     } catch {
-      this.statusText.setText("❌ Cannot connect to server");
+      this.statusText.setText(t("cannot_connect"));
       this.statusText.setColor("#ff4444");
       // Retry button
-      this.createButton(this.cameras.main.width / 2, 300, "RETRY", 100, () => {
+      this.createButton(this.cameras.main.width / 2, 300, t("retry"), 100, () => {
         this.scene.restart();
       });
     }
@@ -249,52 +271,52 @@ export class LoginScene extends Phaser.Scene {
   private showForm(): void {
     this.authState = AuthState.LOGIN_FORM;
     this.formContainer.setVisible(true);
-    this.statusText.setText("Login or register to play");
+    this.statusText.setText(t("login_or_register"));
     this.statusText.setColor("#88ff88");
   }
 
   private toggleForm(): void {
     if (this.authState === AuthState.LOGIN_FORM) {
       this.authState = AuthState.REGISTER_FORM;
-      this.formTitle.setText("REGISTER");
+      this.formTitle.setText(t("register_title"));
       this.loginBtn.setVisible(false);
       this.registerBtn.setVisible(true);
       this.displayNameLabel.setVisible(true);
       this.displayNameText.setVisible(true);
-      this.switchLabel.setText("Have an account? Login →");
+      this.switchLabel.setText(t("have_account"));
       this.guestBtn.setY(490);
     } else {
       this.authState = AuthState.LOGIN_FORM;
-      this.formTitle.setText("LOGIN");
+      this.formTitle.setText(t("login_title"));
       this.loginBtn.setVisible(true);
       this.registerBtn.setVisible(false);
       this.displayNameLabel.setVisible(false);
       this.displayNameText.setVisible(false);
-      this.switchLabel.setText("No account? Register →");
+      this.switchLabel.setText(t("no_account"));
       this.guestBtn.setY(450);
     }
   }
 
   private doLogin(): void {
     if (!this.usernameInput || !this.passwordInput) {
-      this.statusText.setText("❌ Please fill in all fields");
+      this.statusText.setText(t("fill_all_fields"));
       this.statusText.setColor("#ff4444");
       return;
     }
     this.authState = AuthState.AUTHENTICATING;
-    this.statusText.setText("⏳ Logging in...");
+    this.statusText.setText(t("logging_in"));
     this.statusText.setColor("#ffff00");
     this.sender.login(this.usernameInput, this.passwordInput);
   }
 
   private doRegister(): void {
     if (!this.usernameInput || !this.passwordInput) {
-      this.statusText.setText("❌ Please fill in all fields");
+      this.statusText.setText(t("fill_all_fields"));
       this.statusText.setColor("#ff4444");
       return;
     }
     this.authState = AuthState.AUTHENTICATING;
-    this.statusText.setText("⏳ Creating account...");
+    this.statusText.setText(t("creating_account"));
     this.statusText.setColor("#ffff00");
     this.sender.register(
       this.usernameInput,
@@ -414,6 +436,22 @@ export class LoginScene extends Phaser.Scene {
 
     container.on("pointerdown", onClick);
     return container;
+  }
+
+  /** Refresh all text when language changes */
+  private refreshI18n(): void {
+    this.titleText.setText(t("game_title"));
+    this.subtitleText.setText(t("game_subtitle"));
+    this.formTitle.setText(this.authState === AuthState.REGISTER_FORM ? t("register_title") : t("login_title"));
+    this.uLabel.setText(t("username"));
+    this.pLabel.setText(t("password"));
+    this.displayNameLabel.setText(t("display_name"));
+    this.switchLabel.setText(this.authState === AuthState.REGISTER_FORM ? t("have_account") : t("no_account"));
+    // Update button labels
+    (this.loginBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("login_btn"));
+    (this.registerBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("register_btn"));
+    (this.guestBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("play_as_guest"));
+    (this.langBtn.getAt(1) as Phaser.GameObjects.Text).setText(t("language_btn"));
   }
 
   private getSavedToken(): string | null {
